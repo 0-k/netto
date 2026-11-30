@@ -71,7 +71,7 @@ def __get_value(
     if config is None:
         config = TaxConfig()
     return min(
-        salary * (social_security_curve[config.year][type]["rate"] + extra),
+        max(salary, 0) * (social_security_curve[config.year][type]["rate"] + extra),
         social_security_curve[config.year][type]["limit"]
         * (social_security_curve[config.year][type]["rate"] + extra),
     )

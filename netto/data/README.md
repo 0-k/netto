@@ -5,39 +5,19 @@ This directory contains all tax and social security data used by the netto calcu
 ## Directory Structure
 
 ```
-data/
+netto/data/
 ├── tax_curves/          # Income tax curves by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── social_security/     # Social security rates by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── soli/                # Solidarity tax parameters by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── pension_factors/     # Pension deduction factors by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2026.json
 ├── deductions/          # Lump-sum deductions (Pauschbeträge) by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2032.json
 ├── children/            # Kindergeld and Kinderfreibetrag by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2032.json
-└── README.md           # This file
+└── README.md            # This file
 ```
+
+Every directory holds one `YEAR.json` per supported year (2018-2032). The
+`year` inside a file must match its file name, and a year must be present in
+all six directories; both are checked at import.
 
 ## Data Format
 
@@ -76,7 +56,7 @@ Each file contains the progressive income tax brackets for a specific year:
 **Fields:**
 - `year`: Tax year
 - `brackets`: Four brackets (0-3) representing German progressive tax system
-  - `step`: Income threshold in EUR where this bracket starts
+  - `step`: Upper end of the zone below this bracket in EUR (bracket 0: Grundfreibetrag; brackets 1-2: last euro of the progression zones; bracket 3: first euro taxed at the top rate)
   - `rate`: Tax rate for this bracket (as decimal, e.g., 0.14 = 14%)
   - `const`: Polynomial coefficients used in German tax formula
     - Bracket 0: `null` (no tax below basic allowance)
@@ -271,20 +251,29 @@ To add tax data for a new year:
 ## Forecast Years (2027-2032)
 
 The data files for 2027-2032 are **estimates for planning purposes**, generated
-by `scripts/generate_forecast.py` from the enacted 2026 values. Assumptions:
+by `scripts/generate_forecast.py` from the enacted 2026 values. Exception:
+`social_security/2027.json` holds the official 2027 contribution ceilings
+(106,200 € pension/unemployment, 76,500 € health/nursing; Rechengrößen as
+adopted by the federal cabinet on 2026-10-07, Bundesrat consent pending) and
+the official average Zusatzbeitrag (2.9%). Its contribution rates are
+unchanged from 2026; pending nursing care reforms are not included. The
+2027 income tax tariff, soli, child benefits and Pauschbeträge remain
+forecasts until the Einkommensteuerreformgesetz 2027 is enacted.
+Assumptions:
 
 - **Tax brackets and soli threshold**: indexed by 2% per year (matching recent
   inflation-adjustment laws); the top bracket boundary stays frozen at
   277,826 € as it has been since 2022. Polynomial coefficients are derived
   exactly from the bracket boundaries.
-- **Contribution ceilings** (Beitragsbemessungsgrenzen): +3% per year
-  (long-run wage growth), rounded to the official grid.
+- **Contribution ceilings** (Beitragsbemessungsgrenzen): from 2028, +3% per
+  year on the official 2027 values (long-run wage growth), rounded to the
+  official grid.
 - **Pension rate**: follows the official Rentenversicherungsbericht projection
   (stable 18.6% until 2027, rising to ~20% by the early 2030s).
 - **Nursing rate**: moderate increases reflecting projected financing gaps
   (3.6% → 4.0% total by 2030).
 - **Average health Zusatzbeitrag**: keeps rising by 0.1 percentage points per
-  year (2.9% in 2026 → 3.5% by 2032), continuing the recent trend.
+  year from 2028 (2.9% in 2026 and 2027 → 3.4% by 2032).
 - **Health base (14.6%) and unemployment (2.6%) rates, Pauschbeträge**: flat.
 - **Kindergeld and Kinderfreibetrag**: indexed by 2% per year, rounded so
   monthly amounts stay whole euros.
@@ -298,5 +287,6 @@ official values as they are enacted.
 | Year | Tax Curve | Social Security | Soli | Pension Factor | Deductions | Status |
 |------|-----------|-----------------|------|----------------|------------|--------|
 | 2018-2025 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Fully supported |
-| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Preliminary official data |
-| 2027-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Estimates (see above) |
+| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Enacted law |
+| 2027 | 🔮 Forecast | ✅ Official ceilings and Zusatzbeitrag | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Tax side estimated |
+| 2028-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Estimates (see above) |

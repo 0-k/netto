@@ -3,10 +3,15 @@ Generate forecast tax data for the years after BASE_YEAR (2027-2032).
 
 All generated values are ESTIMATES for planning purposes, extrapolated from
 the enacted law of BASE_YEAR (currently 2026), which is read from the
-``data/*/<BASE_YEAR>.json`` files. Only years after BASE_YEAR are written:
+``netto/data/*/<BASE_YEAR>.json`` files. Only years after BASE_YEAR are written:
 once a forecast year has been replaced with enacted law, raise BASE_YEAR to
 that year (and drop it from the *_PATH tables) so re-running the script
 extrapolates from it instead of overwriting it.
+
+Social security has its own SOCIAL_SECURITY_BASE_YEAR, because the
+Sozialversicherungsrechengrößen and the average Zusatzbeitrag of a year are
+fixed by regulation in the autumn before, usually ahead of the tax law. Its
+file for that year is kept and later years are extrapolated from it.
 
 Assumptions (edit below and re-run to regenerate):
 
@@ -35,8 +40,8 @@ Social security
     - Nursing rate rises moderately (PFLEGE_RATE_PATH), reflecting projected
       financing gaps; childless surcharge as in BASE_YEAR.
     - The average health Zusatzbeitrag (health "extra") keeps rising by
-      0.1 percentage points per year (HEALTH_EXTRA_PATH), continuing the
-      trend that reached 2.9% in 2026.
+      0.1 percentage points per year (HEALTH_EXTRA_PATH) from the 2.9%
+      of 2026 and 2027.
     - Health base (7.3%) and unemployment (1.3%) employee rates stay flat
       at their BASE_YEAR values.
 
@@ -56,18 +61,21 @@ Run from the repository root:  python scripts/generate_forecast.py
 import json
 from pathlib import Path
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+DATA_DIR = Path(__file__).parent.parent / "netto" / "data"
 
 BASE_YEAR = 2026  # latest year with enacted (or preliminary official) data
 LAST_FORECAST_YEAR = 2032
 FORECAST_YEARS = range(BASE_YEAR + 1, LAST_FORECAST_YEAR + 1)
+# Latest year with official social security values (2027: Rechengrößen as
+# adopted by the federal cabinet on 2026-10-07, average Zusatzbeitrag as
+# announced on 2026-10-30)
+SOCIAL_SECURITY_BASE_YEAR = 2027
 
 TARIFF_INDEXATION = 0.02  # yearly growth of tax bracket boundaries and soli threshold
 BBG_GROWTH = 0.03  # yearly growth of social security contribution ceilings
 
 # Employee shares; pension per Rentenversicherungsbericht projection path
 PENSION_RATE_PATH = {
-    2027: 0.093,
     2028: 0.094,
     2029: 0.096,
     2030: 0.098,
@@ -75,21 +83,19 @@ PENSION_RATE_PATH = {
     2032: 0.100,
 }
 PFLEGE_RATE_PATH = {
-    2027: 0.018,
     2028: 0.019,
     2029: 0.019,
     2030: 0.020,
     2031: 0.020,
     2032: 0.020,
 }
-# Total average Zusatzbeitrag (not halved); 2026 official average was 2.9%
+# Total average Zusatzbeitrag (not halved); official average 2026 and 2027: 2.9%
 HEALTH_EXTRA_PATH = {
-    2027: 0.030,
-    2028: 0.031,
-    2029: 0.032,
-    2030: 0.033,
-    2031: 0.034,
-    2032: 0.035,
+    2028: 0.030,
+    2029: 0.031,
+    2030: 0.032,
+    2031: 0.033,
+    2032: 0.034,
 }
 
 
@@ -131,8 +137,8 @@ def write_json(path: Path, data: dict) -> None:
     print(f"wrote {path}")
 
 
-def read_base(subdirectory: str) -> dict:
-    with open(DATA_DIR / subdirectory / f"{BASE_YEAR}.json") as f:
+def read_base(subdirectory: str, year: int = BASE_YEAR) -> dict:
+    with open(DATA_DIR / subdirectory / f"{year}.json") as f:
         return json.load(f)
 
 
@@ -146,7 +152,7 @@ def main() -> None:
     base_soli = read_base("soli")
     soli_threshold = base_soli["start_taxable_income"]
 
-    base_social = read_base("social_security")
+    base_social = read_base("social_security", SOCIAL_SECURITY_BASE_YEAR)
     bbg_pension = base_social["pension"]["limit"]
     bbg_health = base_social["health"]["limit"]
 
@@ -172,29 +178,30 @@ def main() -> None:
             {**base_soli, "year": year, "start_taxable_income": soli_threshold},
         )
 
-        bbg_pension = round_to(bbg_pension * (1 + BBG_GROWTH), 600)
-        bbg_health = round_to(bbg_health * (1 + BBG_GROWTH), 150)
-        write_json(
-            DATA_DIR / "social_security" / f"{year}.json",
-            {
-                "year": year,
-                "pension": {"limit": bbg_pension, "rate": PENSION_RATE_PATH[year]},
-                "unemployment": {
-                    "limit": bbg_pension,
-                    "rate": base_social["unemployment"]["rate"],
+        if year > SOCIAL_SECURITY_BASE_YEAR:
+            bbg_pension = round_to(bbg_pension * (1 + BBG_GROWTH), 600)
+            bbg_health = round_to(bbg_health * (1 + BBG_GROWTH), 150)
+            write_json(
+                DATA_DIR / "social_security" / f"{year}.json",
+                {
+                    "year": year,
+                    "pension": {"limit": bbg_pension, "rate": PENSION_RATE_PATH[year]},
+                    "unemployment": {
+                        "limit": bbg_pension,
+                        "rate": base_social["unemployment"]["rate"],
+                    },
+                    "health": {
+                        "limit": bbg_health,
+                        "rate": base_social["health"]["rate"],
+                        "extra": HEALTH_EXTRA_PATH[year],
+                    },
+                    "nursing": {
+                        "limit": bbg_health,
+                        "rate": PFLEGE_RATE_PATH[year],
+                        "extra": base_social["nursing"]["extra"],
+                    },
                 },
-                "health": {
-                    "limit": bbg_health,
-                    "rate": base_social["health"]["rate"],
-                    "extra": HEALTH_EXTRA_PATH[year],
-                },
-                "nursing": {
-                    "limit": bbg_health,
-                    "rate": PFLEGE_RATE_PATH[year],
-                    "extra": base_social["nursing"]["extra"],
-                },
-            },
-        )
+            )
 
         write_json(
             DATA_DIR / "pension_factors" / f"{year}.json",

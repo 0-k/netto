@@ -1,20 +1,20 @@
 {
-  "year": 2031,
+  "year": 2030,
   "pension": {
-    "limit": 117600,
-    "rate": 0.099
+    "limit": 115800,
+    "rate": 0.098
   },
   "unemployment": {
-    "limit": 117600,
+    "limit": 115800,
     "rate": 0.013
   },
   "health": {
-    "limit": 80850,
+    "limit": 83550,
     "rate": 0.073,
-    "extra": 0.034
+    "extra": 0.032
   },
   "nursing": {
-    "limit": 80850,
+    "limit": 83550,
     "rate": 0.02,
     "extra": 0.006
   }

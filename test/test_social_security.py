@@ -170,7 +170,8 @@ def test_get_rate_nursing_with_children(salary, expected):
         (2024, 0.017),
         (2025, 0.025),
         (2026, 0.029),
-        (2032, 0.035),  # forecast
+        (2027, 0.029),  # official average
+        (2032, 0.034),  # forecast
     ],
 )
 def test_get_rate_health_uses_year_average(year, average_zusatzbeitrag):
@@ -288,3 +289,9 @@ def test_social_security_by_integration_around_ceilings(year):
         ) == pytest.approx(
             social_security.calc_social_security(salary, config), abs=0.01
         )
+
+
+def test_contributions_are_zero_for_negative_salary():
+    config = TaxConfig(year=2025)
+    assert social_security.calc_insurance_pension(-100, config) == 0
+    assert social_security.calc_social_security(-100, config) == 0

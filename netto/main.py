@@ -1,10 +1,23 @@
+import math
+
 from scipy.optimize import brentq
 
 from netto.config import TaxConfig
+from netto.exceptions import InvalidConfiguration, InvalidSalary
 from netto.social_security import calc_deductible_social_security, calc_social_security
 from netto.taxes_children import apply_guenstigerpruefung, calc_kindergeld
 from netto.taxes_income import calc_income_tax_with_progression, calc_taxable_income
 from netto.taxes_other import calc_church_tax, calc_soli
+
+
+def _check_amount(name: str, value: object, allow_negative: bool = False) -> None:
+    """Reject non-numeric, non-finite and (by default) negative amounts."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(f"{name} must be a number, got {type(value)}")
+    if not math.isfinite(value):
+        raise InvalidSalary(f"{name} must be finite, got {value}")
+    if value < 0 and not allow_negative:
+        raise InvalidSalary(f"{name} must be non-negative, got {value}")
 
 
 def calc_netto(
@@ -55,6 +68,15 @@ def calc_netto(
         Net income (household net income if partner_salary is given;
         includes Kindergeld if num_children is set)
 
+    Raises
+    ------
+    InvalidSalary
+        If an amount is negative or not finite
+    InvalidConfiguration
+        If ``partner_salary`` is given without ``is_married=True``
+    TypeError
+        If an amount is not a number
+
     Examples
     --------
     >>> calc_netto(50000)
@@ -66,18 +88,12 @@ def calc_netto(
     """
     if config is None:
         config = TaxConfig()
-    if salary < 0:
-        raise ValueError(f"salary must be non-negative, got {salary}")
-    if deductibles < 0:
-        raise ValueError(f"deductibles must be non-negative, got {deductibles}")
-    if partner_salary < 0:
-        raise ValueError(f"partner_salary must be non-negative, got {partner_salary}")
-    if progression_income < 0:
-        raise ValueError(
-            f"progression_income must be non-negative, got {progression_income}"
-        )
+    _check_amount("salary", salary)
+    _check_amount("deductibles", deductibles)
+    _check_amount("partner_salary", partner_salary)
+    _check_amount("progression_income", progression_income)
     if partner_salary > 0 and not config.is_married:
-        raise ValueError(
+        raise InvalidConfiguration(
             "partner_salary requires is_married=True, as only jointly "
             "assessed couples are taxed on their combined income"
         )
@@ -149,7 +165,8 @@ def calc_inverse_netto(
     The net income is a step function of the gross salary (cent rounding,
     taxable income floored to full euros), so the salary is found with a
     bracketing root finder and rounded to full euros; ``calc_netto`` of the
-    result is within a few euros of ``desired_netto``.
+    result is the gross salary whose net income is closest to
+    ``desired_netto`` up to that 1 EUR granularity.
 
     Parameters
     ----------
@@ -172,9 +189,10 @@ def calc_inverse_netto(
 
     Raises
     ------
-    ValueError
-        If ``desired_netto`` is below the net income at zero salary, i.e.
-        already reached by the partner salary alone and/or the Kindergeld
+    InvalidSalary
+        If ``desired_netto`` is negative, not finite, or below the net
+        income at zero salary, i.e. already reached by the partner salary
+        alone and/or the Kindergeld
 
     Examples
     --------
@@ -186,6 +204,7 @@ def calc_inverse_netto(
     """
     if config is None:
         config = TaxConfig()
+    _check_amount("desired_netto", desired_netto)
 
     def f(salary):
         return (
@@ -201,7 +220,7 @@ def calc_inverse_netto(
 
     netto_without_primary = f(0) + desired_netto
     if desired_netto < netto_without_primary:
-        raise ValueError(
+        raise InvalidSalary(
             f"desired_netto {desired_netto} is already reached by the "
             f"partner salary alone and/or the Kindergeld (household netto "
             f"without primary salary: {netto_without_primary})"
@@ -215,6 +234,6 @@ def calc_inverse_netto(
         if f(upper) >= 0:
             break
     else:
-        raise ValueError(f"desired_netto {desired_netto} cannot be reached")
+        raise InvalidSalary(f"desired_netto {desired_netto} cannot be reached")
     # xtol well below one euro: the result is rounded to full euros anyway
     return float(round(brentq(f, 0, upper, xtol=1e-3), 0))

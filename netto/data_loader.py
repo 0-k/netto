@@ -20,16 +20,31 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, field_validator
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+DATA_DIR = Path(__file__).parent / "data"
 
 
 def _available_years(subdirectory: str) -> list[int]:
-    """Years for which ``data/<subdirectory>/<year>.json`` exists."""
+    """Years for which ``netto/data/<subdirectory>/<year>.json`` exists."""
     return sorted(
         int(path.stem)
         for path in (DATA_DIR / subdirectory).glob("*.json")
         if path.stem.isdigit()
     )
+
+
+def _read_validated(subdirectory: str, year: int, model: type[BaseModel], label: str):
+    """Read ``<subdirectory>/<year>.json`` and validate it against ``model``."""
+    file_path = DATA_DIR / subdirectory / f"{year}.json"
+    if not file_path.exists():
+        raise FileNotFoundError(f"{label} not found for year {year}")
+    with open(file_path, encoding="utf-8") as f:
+        data = model(**json.load(f))
+    if data.year != year:
+        raise ValueError(
+            f"{file_path} declares year {data.year}, expected {year} "
+            "(file name and content must agree)"
+        )
+    return data
 
 
 class TaxBracket(BaseModel):
@@ -56,6 +71,20 @@ class TaxCurve(BaseModel):
     def validate_brackets(cls, v):
         if set(v.keys()) != {"0", "1", "2", "3"}:
             raise ValueError("Tax curve must have exactly 4 brackets (0-3)")
+        ordered = [v[key] for key in ("0", "1", "2", "3")]
+        for lower, upper in zip(ordered, ordered[1:], strict=False):
+            if not (lower.step < upper.step and lower.rate <= upper.rate):
+                raise ValueError(
+                    "Tax bracket steps must be strictly increasing and "
+                    "rates non-decreasing from bracket 0 to 3"
+                )
+        # Bracket 0 has no formula; 1 and 3 take two coefficients, 2 three
+        for key, length in (("0", 0), ("1", 2), ("2", 3), ("3", 2)):
+            if len(v[key].const or []) != length:
+                raise ValueError(
+                    f"Tax bracket {key} needs {length} const coefficients, "
+                    f"got {v[key].const}"
+                )
         return v
 
 
@@ -136,18 +165,9 @@ def load_tax_curve(year: int) -> dict[int, dict]:
     >>> curve[0]['step']
     10347
     """
-    file_path = DATA_DIR / "tax_curves" / f"{year}.json"
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Tax curve data not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    tax_curve = TaxCurve(**data)
-
-    # Convert string keys to integers for backward compatibility
-    return {int(k): v.model_dump() for k, v in tax_curve.brackets.items()}
+    data = _read_validated("tax_curves", year, TaxCurve, "Tax curve data")
+    # Integer bracket keys (JSON object keys are strings)
+    return {int(k): v.model_dump() for k, v in data.brackets.items()}
 
 
 def load_social_security(year: int) -> dict:
@@ -170,21 +190,10 @@ def load_social_security(year: int) -> dict:
     >>> social_sec['pension']['limit']
     84600
     """
-    file_path = DATA_DIR / "social_security" / f"{year}.json"
-
-    if not file_path.exists():
-        if year >= 2033:
-            raise NotImplementedError(
-                f"Social security data not yet available for {year}"
-            )
-        raise FileNotFoundError(f"Social security data not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    social_security = SocialSecurity(**data)
-
-    return social_security.model_dump(exclude={"year"})
+    data = _read_validated(
+        "social_security", year, SocialSecurity, "Social security data"
+    )
+    return data.model_dump(exclude={"year"})
 
 
 def load_soli(year: int) -> dict:
@@ -207,17 +216,8 @@ def load_soli(year: int) -> dict:
     >>> soli['end_rate']
     0.055
     """
-    file_path = DATA_DIR / "soli" / f"{year}.json"
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Soli data not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    soli_curve = SoliCurve(**data)
-
-    return soli_curve.model_dump(exclude={"year"})
+    data = _read_validated("soli", year, SoliCurve, "Soli data")
+    return data.model_dump(exclude={"year"})
 
 
 def load_pension_factor(year: int) -> float:
@@ -240,17 +240,8 @@ def load_pension_factor(year: int) -> float:
     >>> factor
     0.88
     """
-    file_path = DATA_DIR / "pension_factors" / f"{year}.json"
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Pension factor not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    pension_factor = PensionFactor(**data)
-
-    return pension_factor.factor
+    data = _read_validated("pension_factors", year, PensionFactor, "Pension factor")
+    return data.factor
 
 
 def load_deductions(year: int) -> dict:
@@ -273,17 +264,8 @@ def load_deductions(year: int) -> dict:
     >>> deductions['werbungskosten_pauschbetrag']
     1200.0
     """
-    file_path = DATA_DIR / "deductions" / f"{year}.json"
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Deductions data not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    deductions_data = Deductions(**data)
-
-    return deductions_data.model_dump(exclude={"year"})
+    data = _read_validated("deductions", year, Deductions, "Deductions data")
+    return data.model_dump(exclude={"year"})
 
 
 def load_child_benefits(year: int) -> dict:
@@ -306,17 +288,8 @@ def load_child_benefits(year: int) -> dict:
     >>> benefits['kindergeld_per_child']
     3108.0
     """
-    file_path = DATA_DIR / "children" / f"{year}.json"
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Child benefits data not found for year {year}")
-
-    with open(file_path) as f:
-        data = json.load(f)
-
-    child_benefits_data = ChildBenefits(**data)
-
-    return child_benefits_data.model_dump(exclude={"year"})
+    data = _read_validated("children", year, ChildBenefits, "Child benefits data")
+    return data.model_dump(exclude={"year"})
 
 
 def load_all_tax_curves() -> dict[int, dict[int, dict]]:

@@ -2,32 +2,29 @@ name: build
 
 on: [push]
 
-env:
-  CONFIG_PATH: ./examples/config_2022.yml
+permissions:
+  contents: read
 
 jobs:
   build:
 
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v3
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install ruff pytest pytest-cov
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
-      - name: set pythonpath
-        run: |
-          echo "PYTHONPATH=home/runner/work/" >> $GITHUB_ENV
+          pip install ruff pytest pytest-cov build
+          pip install -e .
       - name: Lint with ruff
         run: |
           ruff check .
@@ -36,6 +33,13 @@ jobs:
           ruff format --check .
       - name: Test with pytest
         run: |
-          python -m pytest --import-mode=append test/ --cov=netto test/
+          python -m pytest --cov=netto test/
+      - name: Smoke-test the built wheel outside the source tree
+        run: |
+          python -m build --wheel
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          "$RUNNER_TEMP/wheel-venv/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          wheel-venv/bin/python -W error -c "import netto; print(netto.__version__, netto.calc_netto(50000))"
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v3

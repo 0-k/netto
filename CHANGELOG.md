@@ -8,6 +8,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Exception hierarchy** (`netto.exceptions`, exported from the package
+  root): `NettoError` with `UnsupportedTaxYear`, `InvalidSalary` and
+  `InvalidConfiguration`. All three also derive from `ValueError`, so
+  existing `except ValueError` code keeps working.
+- README section on scope and limitations (yearly assessment vs. tax
+  classes, non-cash benefits).
+- CI builds the wheel and smoke-tests it outside the source tree.
+
+### Changed
+- `calc_netto` / `calc_inverse_netto` reject non-finite amounts (NaN,
+  infinity) with `InvalidSalary` and non-numeric ones with `TypeError`
+  instead of failing deep inside the calculation with an unrelated error.
+- `calc_inverse_netto` rejects a negative `desired_netto` with a fitting
+  message (it used to claim the target was "already reached by the partner
+  salary").
+- `TaxConfig` requires `church_tax` and `extra_health_insurance` to be
+  numeric fractions between 0 and 1, catching `church_tax=9` (meant as 9 %),
+  and no longer accepts `year=True`.
+- The data loader checks that the `year` inside a data file matches its file
+  name, that tax bracket steps increase, and that each bracket has the
+  expected number of coefficients.
+- `load_social_security` raises `FileNotFoundError` for every missing year
+  like the other loaders (was `NotImplementedError` from 2033 on).
+- 2026 is documented as enacted law rather than preliminary.
+- **2027 social security**: official contribution ceilings (106,200 EUR
+  pension/unemployment, 76,500 EUR health/nursing; cabinet decision of
+  2026-10-07) and official average Zusatzbeitrag (2.9 %) replace the
+  forecast (104,400 / 71,850 / 3.0 %). The 2028-2032 forecasts are
+  re-extrapolated from them (`SOCIAL_SECURITY_BASE_YEAR` in
+  `scripts/generate_forecast.py`), so ceilings are higher and the
+  Zusatzbeitrag path 0.1 pp lower than before. The 2027 tax side stays a
+  forecast.
+
+### Fixed
+- Social security helpers (`calc_insurance_*`) returned negative
+  contributions for a negative salary; they now return 0.
+- 2021 top-rate step is 274,613 EUR (first euro taxed at 45 %), consistent
+  with all other years (was 274,612; a 3 cent effect at that one income).
+- Stale documentation: README claimed support only up to 2026 and Pydantic
+  configuration; Grundfreibetrag values in `CLAUDE.md`; data README tree.
+
+## [0.2.0] - 2026-11-11
+
+### Added
 - **Progressionsvorbehalt (§ 32b EStG)**: new `progression_income`
   argument to `calc_netto` for tax-free replacement benefits (Elterngeld,
   Krankengeld, ALG I). They are not added to the result but raise the tax
@@ -15,52 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   zvE), including inside the Günstigerprüfung. New helper
   `calc_income_tax_with_progression`. Without it, net income in a year
   with Elterngeld was overstated.
-
-### Changed
-- `calc_netto` raises `ValueError` for a negative `salary` or negative
-  `deductibles` instead of returning a meaningless result.
-- `calc_inverse_netto` raises `ValueError` whenever the target is below the
-  net income at zero salary (partner salary and/or Kindergeld), not only
-  with a `partner_salary`; previously it could return a negative gross.
-  It gained a `progression_income` argument and returns `0.0` for a target
-  equal to the net income at zero salary.
-- `calc_income_tax_with_progression` is exported from the package root.
-- Supported years are discovered from the files in `data/`
-  (`data_loader.SUPPORTED_YEARS`); a year missing from one data directory
-  now fails at import with a message naming it instead of a `KeyError`
-  during calculation.
-- `scripts/generate_forecast.py` extrapolates from a configurable
-  `BASE_YEAR`, reads all base values from that year's files and only writes
-  later years, so enacted data is no longer overwritten on a re-run.
-
-### Fixed
-- **`calc_inverse_netto` convergence**: replaced the secant method, which
-  failed with `RuntimeError` for ordinary targets (e.g. 30,000 with the
-  default config) because net income is a step function, with a bracketing
-  root finder. The dual-income starting guess is gone with it.
-- **Income tax near bracket boundaries**: `calc_income_tax_by_integration`
-  integrates the piecewise linear marginal rate exactly instead of by
-  numerical quadrature, which skipped slivers next to the Grundfreibetrag
-  and the top-rate step (a 1 EUR raise could lower net income by several
-  euros; errors up to ~20 EUR at high incomes). No more
-  `IntegrationWarning`, and `calc_netto` is much faster.
-- **`calc_social_security_by_integration`** was wrong above the
-  contribution ceilings; each rate is now integrated up to its ceiling.
-- **2024 Kinderfreibetrag**: 9,540 EUR (6,612 + 2,928 BEA) including the
-  retroactive raise, was 9,312.
-- **2023 Pflegeversicherung**: rate and childless surcharge are the yearly
-  average of the January-June (1.525 % / 0.35 %) and July-December
-  (1.7 % / 0.6 %) values instead of the first-half values.
-- **2018 health Zusatzbeitrag**: paid by the employee alone (parity
-  financing only returned in 2019), was halved.
-- **Pflegeversicherung child discount** (§ 55 Abs. 3 SGB XI, from
-  2023-07): members with two or more children under 25 pay 0.25 pp less per
-  child from the 2nd to the 5th (half the effect in 2023). Uses
-  `num_children`; previously ignored, understating net pay for families.
-
-## [0.2.0] - 2026-07-12
-
-### Added
+- `netto.__version__`.
 - **Kindergeld and Kinderfreibetrag with Günstigerprüfung**: New
   `num_children` field on `TaxConfig`. When set, `calc_netto` includes the
   yearly Kindergeld in the result and applies the per-child
@@ -69,7 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Kindergeld added back to the tax. Solidarity surcharge and church tax are
   always computed on the fictitious income tax with all child allowances
   deducted (§ 3 SolzG, § 51a EStG). Official amounts 2018-2026 in
-  `data/children/{year}.json` (2027-2032 forecast); new public helpers
+  `netto/data/children/{year}.json` (2027-2032 forecast); new public helpers
   `calc_kindergeld`, `calc_child_allowance_per_child`,
   `apply_guenstigerpruefung`. Simplifications: first/second-child Kindergeld
   rate for all children, no Corona-Kinderboni, single parents get half the
@@ -84,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for planning purposes, generated by the new `scripts/generate_forecast.py`
   (documented assumptions: 2%/year tax bracket indexation with frozen top
   bracket, 3%/year contribution ceiling growth, pension/nursing rate paths
-  from official projections; see `data/README.md`)
+  from official projections; see `netto/data/README.md`)
 - **Dual-income households**: New `partner_salary` parameter on `calc_netto` and
   `calc_inverse_netto` for jointly assessed couples where both partners work
   - Income tax is assessed jointly (Ehegattensplitting) on the combined income
@@ -92,7 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     individual contribution ceilings (Beitragsbemessungsgrenzen)
   - Each earner receives their own Werbungskosten-Pauschbetrag
   - `calc_inverse_netto` solves for the primary salary with the partner salary fixed
-- **Lump-sum deductions data**: New `data/deductions/{year}.json` files with
+- **Lump-sum deductions data**: New `netto/data/deductions/{year}.json` files with
   year-specific Werbungskosten-Pauschbetrag (1,000 € until 2021, 1,200 € in 2022,
   1,230 € since 2023) and Sonderausgaben-Pauschbetrag, validated via the new
   `Deductions` Pydantic model
@@ -115,11 +114,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MANIFEST.in**: Ensures data files are included in package distribution
 - **Comprehensive project documentation**: Added `CLAUDE.md` with detailed project guide for developers
 - **Data directory structure**: Tax data now organized in JSON files for better maintainability:
-  - `data/tax_curves/{year}.json` - Income tax brackets (2018-2026)
-  - `data/social_security/{year}.json` - Social security rates (2018-2026)
-  - `data/soli/{year}.json` - Solidarity tax parameters (2018-2026)
-  - `data/pension_factors/{year}.json` - Pension correction factors (2018-2026)
-  - `data/README.md` - Documentation for tax data structure and sources
+  - `netto/data/tax_curves/{year}.json` - Income tax brackets (2018-2026)
+  - `netto/data/social_security/{year}.json` - Social security rates (2018-2026)
+  - `netto/data/soli/{year}.json` - Solidarity tax parameters (2018-2026)
+  - `netto/data/pension_factors/{year}.json` - Pension correction factors (2018-2026)
+  - `netto/data/README.md` - Documentation for tax data structure and sources
 - **Data loader module**: New `netto.data_loader` module with:
   - Pydantic models: `TaxCurve`, `SocialSecurity`, `SoliCurve`, `PensionFactor`
   - Validation functions for all data types
@@ -129,6 +128,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Explicit public API**: Defined `__all__` in `__init__.py`
 
 ### Changed
+- Tax data ships inside the package (`netto/data/`), so the wheel does not
+  install a top-level `data` folder into `site-packages`.
+- Packaging metadata: SPDX license expression, Python version classifiers.
+- `calc_netto` raises `ValueError` for a negative `salary` or negative
+  `deductibles` instead of returning a meaningless result.
+- `calc_inverse_netto` raises `ValueError` whenever the target is below the
+  net income at zero salary (partner salary and/or Kindergeld), not only
+  with a `partner_salary`; previously it could return a negative gross.
+  It gained a `progression_income` argument and returns `0.0` for a target
+  equal to the net income at zero salary.
+- `calc_income_tax_with_progression` is exported from the package root.
+- Supported years are discovered from the files in `netto/data/`
+  (`data_loader.SUPPORTED_YEARS`); a year missing from one data directory
+  now fails at import with a message naming it instead of a `KeyError`
+  during calculation.
+- `scripts/generate_forecast.py` extrapolates from a configurable
+  `BASE_YEAR`, reads all base values from that year's files and only writes
+  later years, so enacted data is no longer overwritten on a re-run.
 - **Code Quality Tools**: Migrated from Black, isort, and Flake8 to Ruff
   - Single, faster tool for formatting and linting
   - Configuration in `pyproject.toml`
@@ -145,7 +162,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added code quality commands using Ruff
   - Updated badge from "Code style: black" to Ruff badge
 - **CLAUDE.md**: Updated project documentation
-  - Updated project structure to reflect `data/` directory instead of `const.py`
+  - Updated project structure to reflect `netto/data/` directory instead of `const.py`
   - Updated Code Style section to mention Ruff instead of Black/Flake8
   - Updated Testing section to reflect pytest migration (completed)
   - Updated Linting and Formatting section with Ruff commands
@@ -183,6 +200,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **TODO list**: Removed from README.md (moved to CLAUDE.md for internal tracking)
 
 ### Fixed
+- **`calc_inverse_netto` convergence**: replaced the secant method, which
+  failed with `RuntimeError` for ordinary targets (e.g. 30,000 with the
+  default config) because net income is a step function, with a bracketing
+  root finder. The dual-income starting guess is gone with it.
+- **Income tax near bracket boundaries**: `calc_income_tax_by_integration`
+  integrates the piecewise linear marginal rate exactly instead of by
+  numerical quadrature, which skipped slivers next to the Grundfreibetrag
+  and the top-rate step (a 1 EUR raise could lower net income by several
+  euros; errors up to ~20 EUR at high incomes). No more
+  `IntegrationWarning`, and `calc_netto` is much faster.
+- **`calc_social_security_by_integration`** was wrong above the
+  contribution ceilings; each rate is now integrated up to its ceiling.
+- **2024 Kinderfreibetrag**: 9,540 EUR (6,612 + 2,928 BEA) including the
+  retroactive raise, was 9,312.
+- **2023 Pflegeversicherung**: rate and childless surcharge are the yearly
+  average of the January-June (1.525 % / 0.35 %) and July-December
+  (1.7 % / 0.6 %) values instead of the first-half values.
+- **2018 health Zusatzbeitrag**: paid by the employee alone (parity
+  financing only returned in 2019), was halved.
+- **Pflegeversicherung child discount** (§ 55 Abs. 3 SGB XI, from
+  2023-07): members with two or more children under 25 pay 0.25 pp less per
+  child from the 2nd to the 5th (half the effect in 2023). Uses
+  `num_children`; previously ignored, understating net pay for families.
 - **Pension deduction factors 2023/2024**: Corrected from 0.92/0.96 to 1.0 —
   the Jahressteuergesetz 2022 made pension contributions fully deductible from
   2023 (the library previously overstated taxes for 2023/2024 by roughly
@@ -215,7 +255,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Separation of concerns**: Data separated from code
 
 ### Migration Guide for 0.2.0
-
 **1. Configuration Changes:**
 
 ```python

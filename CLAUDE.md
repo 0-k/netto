@@ -6,7 +6,7 @@
 
 **Current Version**: 0.2.0
 
-**Supported Tax Years**: 2018-2026 (enacted law; 2026 preliminary), 2027-2032 (forecast data, regenerable via `scripts/generate_forecast.py`)
+**Supported Tax Years**: 2018-2026 (enacted law), 2027-2032 (forecast data, regenerable via `scripts/generate_forecast.py`)
 
 **Key Features**:
 - Calculate net income from gross salary (`calc_netto`)
@@ -28,18 +28,19 @@ netto/
 │   ├── main.py         # Main API (calc_netto, calc_inverse_netto)
 │   ├── config.py       # TaxConfig dataclass
 │   ├── data_loader.py  # Data loader with Pydantic validation
+│   ├── exceptions.py   # NettoError hierarchy (subclasses of ValueError)
 │   ├── taxes_income.py # Income tax calculations
 │   ├── taxes_other.py  # Solidarity and church tax
 │   ├── taxes_children.py # Kindergeld and Günstigerprüfung
-│   └── social_security.py  # Social security calculations
-├── data/               # Tax data (JSON files with validation)
-│   ├── tax_curves/     # Income tax brackets by year
-│   ├── social_security/ # Social security rates by year
-│   ├── soli/           # Solidarity tax parameters
-│   ├── pension_factors/ # Pension correction factors
-│   ├── deductions/     # Lump-sum deductions (Pauschbeträge) by year
-│   ├── children/       # Kindergeld and Kinderfreibetrag by year
-│   └── README.md       # Data structure documentation
+│   ├── social_security.py  # Social security calculations
+│   └── data/           # Tax data (JSON files with validation, shipped in the wheel)
+│       ├── tax_curves/     # Income tax brackets by year
+│       ├── social_security/ # Social security rates by year
+│       ├── soli/           # Solidarity tax parameters
+│       ├── pension_factors/ # Pension correction factors
+│       ├── deductions/     # Lump-sum deductions (Pauschbeträge) by year
+│       ├── children/       # Kindergeld and Kinderfreibetrag by year
+│       └── README.md       # Data structure documentation
 ├── scripts/            # Maintenance scripts (forecast data generator)
 ├── test/               # Test suite (pytest)
 ├── docs/               # Sphinx documentation
@@ -54,9 +55,9 @@ netto/
   - `year`: Tax year (2018-2032; 2027+ are forecasts)
   - `has_children`: Affects nursing insurance extra rate
   - `is_married`: Joint assessment (Ehegattensplitting): splitting tariff and doubled soli exemption threshold
-  - `extra_health_insurance`: Total health Zusatzbeitrag; `None` (default) uses the year's official average from `data/social_security/`
+  - `extra_health_insurance`: Total health Zusatzbeitrag; `None` (default) uses the year's official average from `netto/data/social_security/`
   - `church_tax`: Church tax rate (default: 0.09, set to 0.0 for none)
-- Includes validation in `__post_init__`
+- Includes validation in `__post_init__` (raises `UnsupportedTaxYear` / `InvalidConfiguration` / `TypeError`)
 
 #### 2. Tax Data (`data_loader.py`)
 **✅ REFACTORED TO STRUCTURED DATA**
@@ -70,7 +71,7 @@ Contains data loader with Pydantic validation for:
 - `child_benefits`: Kindergeld and Kinderfreibetrag by year
 
 **Benefits of Current Structure**:
-- JSON files in `data/` directory for easy editing
+- JSON files in `netto/data/` directory for easy editing
 - Pydantic schema validation ensures data integrity
 - Easy to audit changes via git diffs
 - Simple to extend to new years (just add new JSON files)
@@ -93,7 +94,7 @@ Contains data loader with Pydantic validation for:
   4. Calculate soli, church tax, social security (per earner)
   5. Return: salary (+ partner_salary) - all taxes and contributions
 
-**calc_inverse_netto(desired_netto, deductibles=0, config=None, partner_salary=0)**
+**calc_inverse_netto(desired_netto, deductibles=0, config=None, partner_salary=0, progression_income=0)**
 - Calculates required gross salary for desired net income
 - With `partner_salary`, solves for the primary salary while keeping the partner salary fixed
 - Uses a bracketing root finder (scipy.optimize.brentq); net income is a step
@@ -109,7 +110,7 @@ Contains data loader with Pydantic validation for:
 - Married couples: splitting tariff (2 × tax(income/2)), implemented by stretching
   the marginal rate curve in the integration method and by halving/doubling in the exact formula
 - Year-aware lump-sum deductions (Werbungskosten- and Sonderausgaben-Pauschbetrag)
-  from `data/deductions/`, applied per earner / doubled for joint assessment
+  from `netto/data/deductions/`, applied per earner / doubled for joint assessment
 
 **Other Taxes** (`taxes_other.py`):
 - **Solidarity Tax (Soli)**: Reduced significantly in 2021
@@ -162,8 +163,9 @@ Contains data loader with Pydantic validation for:
 **Status**: 🔮 2027-2032 use forecast data
 
 **Current State**:
-- ✅ 2018-2026: Complete with all constants (2026 preliminary)
-- 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py`
+- ✅ 2018-2026: Complete with all constants
+- 🔶 2027: official social security ceilings (106,200 / 76,500) and average Zusatzbeitrag (2.9%); tax side still forecast (Einkommensteuerreformgesetz 2027 is a draft with a 47% step that needs a fifth bracket in the schema)
+- 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py` (social security extrapolated from its own `SOCIAL_SECURITY_BASE_YEAR`)
 
 **Required Data Sources**:
 - [BMF Tarifhistorie](https://www.bmf-steuerrechner.de/Tarifhistorie_Steuerrechner.pdf)
@@ -172,7 +174,7 @@ Contains data loader with Pydantic validation for:
 
 **Tasks**:
 1. Monitor official sources for newly enacted tax data (yearly)
-2. Overwrite the forecast JSON files in `data/` with official values as they are enacted
+2. Overwrite the forecast JSON files in `netto/data/` with official values as they are enacted
 3. Verify calculations against official BMF calculators
 4. Re-run `scripts/generate_forecast.py` if forecast assumptions change; it only
    writes years after its `BASE_YEAR`, so raise `BASE_YEAR` once a forecast year
@@ -185,64 +187,6 @@ The `const` values are polynomial coefficients used in German tax calculation:
 - Bracket 2: [a, b, c] for first progression zone
 - Bracket 3: [a, b] for top tax rate
 
-#### 2. Improve Error Handling (Medium Priority)
-**Status**: 📋 Planned
-
-**Current Issues**:
-- Limited input validation
-- Generic error messages
-- No custom exception types
-
-**Recommendation**:
-
-**A. Custom Exception Hierarchy**:
-```python
-# In netto/exceptions.py
-class NettoError(Exception):
-    """Base exception for netto library"""
-
-    pass
-
-
-class UnsupportedTaxYear(NettoError):
-    """Tax year not supported"""
-
-    pass
-
-
-class InvalidSalary(NettoError):
-    """Invalid salary value"""
-
-    pass
-
-
-class InvalidConfiguration(NettoError):
-    """Invalid configuration"""
-
-    pass
-```
-
-**B. Enhanced Validation**:
-```python
-def calc_netto(salary: float, ...) -> float:
-    if salary < 0:
-        raise InvalidSalary(f"Salary must be non-negative, got {salary}")
-
-    if config.year not in SUPPORTED_YEARS:
-        raise UnsupportedTaxYear(
-            f"Year {config.year} not supported. "
-            f"Supported years: {SUPPORTED_YEARS}"
-        )
-
-    if deductibles < 0:
-        raise ValueError(f"Deductibles must be non-negative, got {deductibles}")
-```
-
-**C. Validation in TaxConfig**:
-- Already has good validation in `__post_init__`
-- Consider more specific exception types
-- Add helpful error messages with valid ranges
-
 ### Completed Tasks
 
 The following tasks have been completed in v0.2.0:
@@ -250,6 +194,7 @@ The following tasks have been completed in v0.2.0:
 - ✅ **ReadTheDocs Configuration**: Added `.readthedocs.yml` for proper documentation building
 - ✅ **Refactor const.py to Structured Data**: Migrated from hardcoded Python dictionaries to validated JSON files
 - ✅ **Migrate to Pytest**: Converted test suite from unittest to pytest
+- ✅ **Error handling**: `netto/exceptions.py` (`NettoError`, `UnsupportedTaxYear`, `InvalidSalary`, `InvalidConfiguration`, all also `ValueError`); amounts must be finite and non-negative, rates fractions in 0..1
 - ✅ **Switch to Ruff**: Replaced Black, isort, and Flake8 with Ruff for faster linting and formatting
 
 ### Future Enhancements (Post 0.2.0)
@@ -350,11 +295,11 @@ python examples/examples.py
 ### Updating Tax Data
 
 **Current Process**:
-1. Create new JSON file in `data/tax_curves/YEAR.json` (copy and modify from previous year)
-2. Create new JSON file in `data/social_security/YEAR.json`
-3. Create new JSON file in `data/soli/YEAR.json`
-4. Create new JSON file in `data/pension_factors/YEAR.json`
-5. Create new JSON file in `data/deductions/YEAR.json`
+1. Create new JSON file in `netto/data/tax_curves/YEAR.json` (copy and modify from previous year)
+2. Create new JSON file in `netto/data/social_security/YEAR.json`
+3. Create new JSON file in `netto/data/soli/YEAR.json`
+4. Create new JSON file in `netto/data/pension_factors/YEAR.json`
+5. Create new JSON file in `netto/data/deductions/YEAR.json`
 6. Find relevant data from official sources (BMF, lohn-info.de)
 7. Update JSON files with new year data
 8. Supported years are discovered from the data files (`data_loader.SUPPORTED_YEARS`);
@@ -365,7 +310,7 @@ python examples/examples.py
 **Data Validation**:
 - All data is validated using Pydantic models in `data_loader.py`
 - Invalid data will raise validation errors on import
-- See `data/README.md` for detailed data structure documentation
+- See `netto/data/README.md` for detailed data structure documentation
 
 ### Release Process
 
@@ -405,9 +350,10 @@ See `RELEASE.md` for detailed instructions.
 - Childless extra rate increased from 0.25% to 0.35%
 
 **2023-2025**: Progressive basic allowance increases
-- 2023: 10,909€
-- 2024: 11,605€
-- 2025: 12,086€
+- 2023: 10,908€
+- 2024: 11,784€ (after the retroactive raise)
+- 2025: 12,096€
+- 2026: 12,348€
 
 ## Code Quality Standards
 
@@ -516,10 +462,10 @@ net = calc_netto(50000, deductibles=2000, verbose=True, config=config)
 | 2023 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Fully supported |
 | 2024 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Fully supported |
 | 2025 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Fully supported |
-| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Preliminary official data |
+| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Fully supported |
 | 2027-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Estimates (`scripts/generate_forecast.py`) |
 
 ---
 
-**Last Updated**: 2026-07-12 (for release 0.2.0)
-**Document Version**: 1.3
+**Last Updated**: 2026-11-30 (for release 0.2.0)
+**Document Version**: 1.4
