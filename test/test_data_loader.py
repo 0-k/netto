@@ -1,6 +1,9 @@
+import json
+
 import pytest
 from pydantic import ValidationError
 
+import netto.data_loader as data_loader
 from netto.data_loader import (
     Deductions,
     PensionFactor,
@@ -225,8 +228,8 @@ def test_load_social_security(year):
 
 
 def test_load_social_security_not_implemented():
-    """Test that loading social security for 2033+ raises NotImplementedError"""
-    with pytest.raises(NotImplementedError):
+    """Test that loading social security for a year without data raises FileNotFoundError"""
+    with pytest.raises(FileNotFoundError):
         load_social_security(2033)
 
 
@@ -474,3 +477,55 @@ def test_missing_year_file_fails_loudly(monkeypatch):
     monkeypatch.setattr(data_loader, "child_benefits", incomplete)
     with pytest.raises(FileNotFoundError, match="children.*2030"):
         data_loader._get_supported_years()
+
+
+def _valid_brackets():
+    return {
+        "0": {"step": 10000, "rate": 0.14, "const": None},
+        "1": {"step": 15000, "rate": 0.24, "const": [1000, 1400]},
+        "2": {"step": 60000, "rate": 0.42, "const": [200, 2397, 900]},
+        "3": {"step": 270000, "rate": 0.45, "const": [9000, 17000]},
+    }
+
+
+def test_tax_curve_rejects_unordered_steps():
+    brackets = _valid_brackets()
+    brackets["2"]["step"] = 12000
+    with pytest.raises(ValidationError, match="strictly increasing"):
+        TaxCurve(year=2022, brackets=brackets)
+
+
+def test_tax_curve_rejects_wrong_number_of_coefficients():
+    brackets = _valid_brackets()
+    brackets["2"]["const"] = [200, 2397]
+    with pytest.raises(ValidationError, match="const coefficients"):
+        TaxCurve(year=2022, brackets=brackets)
+
+
+def test_loader_rejects_file_whose_year_disagrees_with_its_name(tmp_path, monkeypatch):
+    (tmp_path / "soli").mkdir()
+    (tmp_path / "soli" / "2022.json").write_text(
+        json.dumps(
+            {
+                "year": 2021,
+                "start_taxable_income": 16956,
+                "start_fraction": 0.119,
+                "end_rate": 0.055,
+            }
+        )
+    )
+    monkeypatch.setattr(data_loader, "DATA_DIR", tmp_path)
+    with pytest.raises(ValueError, match="declares year 2021"):
+        load_soli(2022)
+
+
+@pytest.mark.parametrize("year", data_loader.SUPPORTED_YEARS)
+def test_top_bracket_coefficients_are_consistent(year):
+    """The 42 % and 45 % zones must meet (within a cent) at the top step."""
+    curve = tax_curve[year]
+    below, above = curve[3]["const"]
+    step = curve[3]["step"]
+    assert (
+        abs((curve[2]["rate"] * step - below) - (curve[3]["rate"] * step - above))
+        < 0.05
+    )

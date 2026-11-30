@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Exception hierarchy** (`netto.exceptions`, exported from the package
+  root): `NettoError` with `UnsupportedTaxYear`, `InvalidSalary` and
+  `InvalidConfiguration`. All three also derive from `ValueError`, so
+  existing `except ValueError` code keeps working.
+- README section on scope and limitations (yearly assessment vs. tax
+  classes, non-cash benefits).
+- CI builds the wheel and smoke-tests it outside the source tree.
+
+### Changed
+- `calc_netto` / `calc_inverse_netto` reject non-finite amounts (NaN,
+  infinity) with `InvalidSalary` and non-numeric ones with `TypeError`
+  instead of failing deep inside the calculation with an unrelated error.
+- `calc_inverse_netto` rejects a negative `desired_netto` with a fitting
+  message (it used to claim the target was "already reached by the partner
+  salary").
+- `TaxConfig` requires `church_tax` and `extra_health_insurance` to be
+  numeric fractions between 0 and 1, catching `church_tax=9` (meant as 9 %),
+  and no longer accepts `year=True`.
+- The data loader checks that the `year` inside a data file matches its file
+  name, that tax bracket steps increase, and that each bracket has the
+  expected number of coefficients.
+- `load_social_security` raises `FileNotFoundError` for every missing year
+  like the other loaders (was `NotImplementedError` from 2033 on).
+- 2026 is documented as enacted law rather than preliminary.
+
+### Fixed
+- Social security helpers (`calc_insurance_*`) returned negative
+  contributions for a negative salary; they now return 0.
+- 2021 top-rate step is 274,613 EUR (first euro taxed at 45 %), consistent
+  with all other years (was 274,612; a 3 cent effect at that one income).
+- Stale documentation: README claimed support only up to 2026 and Pydantic
+  configuration; Grundfreibetrag values in `CLAUDE.md`; data README tree.
+
 ## [0.2.0] - 2026-11-11
 
 ### Added

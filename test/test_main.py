@@ -6,6 +6,12 @@ import pytest
 
 import netto.main as main
 from netto.config import TaxConfig
+from netto.exceptions import (
+    InvalidConfiguration,
+    InvalidSalary,
+    NettoError,
+    UnsupportedTaxYear,
+)
 
 
 @pytest.fixture
@@ -277,3 +283,36 @@ def test_package_exposes_version_and_bundled_data():
     assert "__version__" in netto.__all__
     # data must live inside the package so that it ships in the wheel
     assert data_loader.DATA_DIR.parent == Path(netto.__file__).parent
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -1])
+@pytest.mark.parametrize(
+    "argument", ["salary", "deductibles", "partner_salary", "progression_income"]
+)
+def test_calc_netto_rejects_invalid_amounts(argument, value, married_config):
+    kwargs = {"salary": 50000, argument: value}
+    with pytest.raises(InvalidSalary, match=argument):
+        main.calc_netto(config=married_config, **kwargs)
+
+
+@pytest.mark.parametrize("value", ["50000", None, True])
+def test_calc_netto_rejects_non_numeric_salary(value):
+    with pytest.raises(TypeError, match="salary must be a number"):
+        main.calc_netto(value)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -5])
+def test_calc_inverse_netto_rejects_invalid_target(value):
+    with pytest.raises(InvalidSalary, match="desired_netto"):
+        main.calc_inverse_netto(value)
+
+
+def test_partner_salary_without_marriage_is_a_configuration_error(default_config):
+    with pytest.raises(InvalidConfiguration, match="is_married"):
+        main.calc_netto(50000, config=default_config, partner_salary=1)
+
+
+def test_exceptions_share_a_base_and_stay_value_errors():
+    for exception in (InvalidSalary, InvalidConfiguration, UnsupportedTaxYear):
+        assert issubclass(exception, NettoError)
+        assert issubclass(exception, ValueError)

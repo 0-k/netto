@@ -1,6 +1,12 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from netto.config import TaxConfig
+from netto.exceptions import (
+    InvalidConfiguration,
+    InvalidSalary,
+    NettoError,
+    UnsupportedTaxYear,
+)
 from netto.main import calc_inverse_netto, calc_netto
 from netto.social_security import (
     calc_deductible_social_security,
@@ -41,6 +47,11 @@ __all__ = [
     "calc_inverse_netto",
     # Configuration
     "TaxConfig",
+    # Exceptions
+    "NettoError",
+    "UnsupportedTaxYear",
+    "InvalidSalary",
+    "InvalidConfiguration",
     # Social Security
     "calc_social_security",
     "calc_deductible_social_security",

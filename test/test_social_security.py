@@ -288,3 +288,9 @@ def test_social_security_by_integration_around_ceilings(year):
         ) == pytest.approx(
             social_security.calc_social_security(salary, config), abs=0.01
         )
+
+
+def test_contributions_are_zero_for_negative_salary():
+    config = TaxConfig(year=2025)
+    assert social_security.calc_insurance_pension(-100, config) == 0
+    assert social_security.calc_social_security(-100, config) == 0

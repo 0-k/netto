@@ -7,37 +7,17 @@ This directory contains all tax and social security data used by the netto calcu
 ```
 netto/data/
 ├── tax_curves/          # Income tax curves by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── social_security/     # Social security rates by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── soli/                # Solidarity tax parameters by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2025.json
 ├── pension_factors/     # Pension deduction factors by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2026.json
 ├── deductions/          # Lump-sum deductions (Pauschbeträge) by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2032.json
 ├── children/            # Kindergeld and Kinderfreibetrag by year
-│   ├── 2018.json
-│   ├── 2019.json
-│   ├── ...
-│   └── 2032.json
-└── README.md           # This file
+└── README.md            # This file
 ```
+
+Every directory holds one `YEAR.json` per supported year (2018-2032). The
+`year` inside a file must match its file name, and a year must be present in
+all six directories; both are checked at import.
 
 ## Data Format
 
@@ -76,7 +56,7 @@ Each file contains the progressive income tax brackets for a specific year:
 **Fields:**
 - `year`: Tax year
 - `brackets`: Four brackets (0-3) representing German progressive tax system
-  - `step`: Income threshold in EUR where this bracket starts
+  - `step`: Upper end of the zone below this bracket in EUR (bracket 0: Grundfreibetrag; brackets 1-2: last euro of the progression zones; bracket 3: first euro taxed at the top rate)
   - `rate`: Tax rate for this bracket (as decimal, e.g., 0.14 = 14%)
   - `const`: Polynomial coefficients used in German tax formula
     - Bracket 0: `null` (no tax below basic allowance)
@@ -298,5 +278,5 @@ official values as they are enacted.
 | Year | Tax Curve | Social Security | Soli | Pension Factor | Deductions | Status |
 |------|-----------|-----------------|------|----------------|------------|--------|
 | 2018-2025 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Fully supported |
-| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Preliminary official data |
+| 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Enacted law |
 | 2027-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Estimates (see above) |

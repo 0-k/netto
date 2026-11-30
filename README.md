@@ -20,7 +20,8 @@
 - **Optional church tax** (8-9%, configurable)
 - **Public health and pension insurance** calculations
 - **West-German pension deduction** (East German support planned)
-- **Type-safe configuration** with Pydantic validation
+- **Validated configuration** (`TaxConfig` dataclass) and Pydantic-validated tax data
+- **Specific exceptions** (`InvalidSalary`, `InvalidConfiguration`, `UnsupportedTaxYear`), all subclasses of `NettoError` and `ValueError`
 - **Comprehensive documentation** on [ReadTheDocs](https://netto.readthedocs.io/)
 
 ## Installation
@@ -139,20 +140,34 @@ The `TaxConfig` dataclass provides type-safe configuration:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `year` | int | 2025 | Tax year (2018-2026 supported) |
+| `year` | int | 2025 | Tax year (2018-2026 enacted law, 2027-2032 forecast) |
 | `is_married` | bool | False | Married status (Ehegattensplitting) |
 | `has_children` | bool | False | Has (or ever had) children — removes the nursing insurance childless surcharge. Implied by `num_children > 0` |
 | `num_children` | int | 0 | Children entitled to Kindergeld. When set, `calc_netto` includes Kindergeld and applies the Günstigerprüfung (Kindergeld vs. Kinderfreibetrag) |
-| `church_tax` | float | 0.09 | Church tax rate (0.0-0.09, set to 0.0 for none) |
+| `church_tax` | float | 0.09 | Church tax rate as a fraction (0.09 or 0.08 depending on the state; 0.0 for none) |
 | `extra_health_insurance` | float \| None | None | Total health insurance Zusatzbeitrag. `None` uses the official year-specific average (e.g. 2.9% in 2026); set explicitly to match your Krankenkasse |
 
 ## Supported Tax Years
 
 | Year      | Status | Notes |
 |-----------|--------|-------|
-| 2018-2025 | Fully supported | Enacted tax law |
-| 2026      | Fully supported | Preliminary official data |
+| 2018-2026 | Fully supported | Enacted tax law |
 | 2027-2032 | Forecast | Estimates for planning; see `netto/data/README.md` for assumptions |
+
+## Scope and Limitations
+
+netto computes the **yearly income tax assessment** (Einkommensteuer-Veranlagung)
+of an employee, not the monthly wage tax withholding (Lohnsteuer). Consequently:
+
+- **Tax classes (Steuerklassen)** are not an input: they only change how much is
+  withheld during the year, not the tax finally owed. Use `is_married` (and
+  `partner_salary`) for joint assessment.
+- **Non-cash benefits** (geldwerter Vorteil, e.g. a company car) are taxable
+  wages subject to social security: add them to `salary` and subtract them
+  from the result again, as they are not paid out.
+- Not modeled: private health insurance, the East German pension contribution
+  ceiling (pre-2025), Midijob/Minijob rules, self-employment, capital gains,
+  and the deduction of church tax as a special expense.
 
 ## Documentation
 
