@@ -152,7 +152,8 @@ The `TaxConfig` dataclass provides type-safe configuration:
 | Year      | Status | Notes |
 |-----------|--------|-------|
 | 2018-2026 | Fully supported | Enacted tax law |
-| 2027-2032 | Forecast | Estimates for planning; see `netto/data/README.md` for assumptions |
+| 2027      | Partly official | Official social security ceilings and average Zusatzbeitrag; tax side is a forecast |
+| 2028-2032 | Forecast | Estimates for planning; see `netto/data/README.md` for assumptions |
 
 ## Scope and Limitations
 

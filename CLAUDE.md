@@ -164,7 +164,8 @@ Contains data loader with Pydantic validation for:
 
 **Current State**:
 - ✅ 2018-2026: Complete with all constants
-- 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py`
+- 🔶 2027: official social security ceilings (106,200 / 76,500) and average Zusatzbeitrag (2.9%); tax side still forecast (Einkommensteuerreformgesetz 2027 is a draft with a 47% step that needs a fifth bracket in the schema)
+- 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py` (social security extrapolated from its own `SOCIAL_SECURITY_BASE_YEAR`)
 
 **Required Data Sources**:
 - [BMF Tarifhistorie](https://www.bmf-steuerrechner.de/Tarifhistorie_Steuerrechner.pdf)

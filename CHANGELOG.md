@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `load_social_security` raises `FileNotFoundError` for every missing year
   like the other loaders (was `NotImplementedError` from 2033 on).
 - 2026 is documented as enacted law rather than preliminary.
+- **2027 social security**: official contribution ceilings (106,200 EUR
+  pension/unemployment, 76,500 EUR health/nursing; cabinet decision of
+  2026-10-07) and official average Zusatzbeitrag (2.9 %) replace the
+  forecast (104,400 / 71,850 / 3.0 %). The 2028-2032 forecasts are
+  re-extrapolated from them (`SOCIAL_SECURITY_BASE_YEAR` in
+  `scripts/generate_forecast.py`), so ceilings are higher and the
+  Zusatzbeitrag path 0.1 pp lower than before. The 2027 tax side stays a
+  forecast.
 
 ### Fixed
 - Social security helpers (`calc_insurance_*`) returned negative
