@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 import netto.data_loader as data_loader
 from netto.data_loader import (
+    ChildBenefits,
     Deductions,
     PensionFactor,
     SocialSecurity,
@@ -529,3 +530,127 @@ def test_top_bracket_coefficients_are_consistent(year):
         abs((curve[2]["rate"] * step - below) - (curve[3]["rate"] * step - above))
         < 0.05
     )
+
+
+def _social_security_json(**overrides):
+    data = {
+        "year": 2022,
+        "pension": {"limit": 84600, "rate": 0.093},
+        "unemployment": {"limit": 84600, "rate": 0.012},
+        "health": {"limit": 58050, "rate": 0.073, "extra": 0.013},
+        "nursing": {"limit": 58050, "rate": 0.01525, "extra": 0.0035},
+    }
+    data.update(overrides)
+    return data
+
+
+@pytest.mark.parametrize("field", ["health", "nursing"])
+def test_social_security_requires_extra_for_health_and_nursing(field):
+    """A missing extra used to surface as a TypeError deep in calc_netto."""
+    data = _social_security_json()
+    del data[field]["extra"]
+    with pytest.raises(ValidationError, match=rf"{field}\.extra"):
+        SocialSecurity(**data)
+
+
+def test_social_security_extra_stays_optional_for_pension_and_unemployment():
+    social_sec = SocialSecurity(**_social_security_json())
+    assert social_sec.pension.extra is None
+    assert social_sec.unemployment.extra is None
+
+
+@pytest.mark.parametrize("field", ["health", "nursing"])
+def test_loader_names_file_and_field_of_a_missing_extra(field, tmp_path, monkeypatch):
+    data = _social_security_json()
+    del data[field]["extra"]
+    (tmp_path / "social_security").mkdir()
+    (tmp_path / "social_security" / "2022.json").write_text(json.dumps(data))
+    monkeypatch.setattr(data_loader, "DATA_DIR", tmp_path)
+    with pytest.raises(ValueError, match=rf"(?s)2022\.json.*{field}\.extra") as excinfo:
+        data_loader.load_social_security(2022)
+    assert "social_security" in str(excinfo.value)
+
+
+def test_loader_names_the_file_of_any_invalid_data(tmp_path, monkeypatch):
+    (tmp_path / "pension_factors").mkdir()
+    (tmp_path / "pension_factors" / "2022.json").write_text(
+        json.dumps({"year": 2022, "factor": 1.5})
+    )
+    monkeypatch.setattr(data_loader, "DATA_DIR", tmp_path)
+    with pytest.raises(ValueError, match=r"(?s)pension_factors.2022\.json.*factor"):
+        data_loader.load_pension_factor(2022)
+
+
+def test_models_have_no_hard_coded_last_year():
+    """Supported years come from the files present, not from the models."""
+    assert PensionFactor(year=2040, factor=1.0).year == 2040
+    assert SocialSecurity(**_social_security_json(year=2050)).year == 2050
+    assert TaxCurve(year=2036, brackets=_valid_brackets()).year == 2036
+
+
+def test_a_year_beyond_2035_loads_from_a_data_directory(tmp_path, monkeypatch):
+    (tmp_path / "soli").mkdir()
+    (tmp_path / "soli" / "2040.json").write_text(
+        json.dumps(
+            {
+                "year": 2040,
+                "start_taxable_income": 25000,
+                "start_fraction": 0.119,
+                "end_rate": 0.055,
+            }
+        )
+    )
+    (tmp_path / "soli" / "notes.txt").write_text("ignored")
+    (tmp_path / "soli" / "draft.json").write_text("{}")
+    monkeypatch.setattr(data_loader, "DATA_DIR", tmp_path)
+    assert data_loader._available_years("soli") == [2040]
+    assert data_loader.load_all_soli()[2040]["start_taxable_income"] == 25000
+
+
+@pytest.mark.parametrize("year", data_loader.SUPPORTED_YEARS)
+def test_child_benefits_include_single_parent_relief(year):
+    benefits = data_loader.child_benefits[year]
+    expected = 1908 if year < 2020 else 4008 if year < 2023 else 4260
+    assert benefits["entlastungsbetrag_alleinerziehende"] == expected
+    assert benefits["entlastungsbetrag_alleinerziehende_per_additional_child"] == 240
+
+
+def test_child_benefits_model_requires_single_parent_relief():
+    with pytest.raises(ValidationError, match="entlastungsbetrag_alleinerziehende"):
+        ChildBenefits(
+            year=2026, kindergeld_per_child=3108, kinderfreibetrag_per_child=9756
+        )
+
+
+def test_package_data_loads_from_a_zip_archive(tmp_path):
+    """DATA_DIR uses importlib.resources, so a zipped package still works."""
+    import subprocess
+    import sys
+    import zipfile
+    from pathlib import Path
+
+    import netto
+
+    package_dir = Path(netto.__file__).parent
+    archive = tmp_path / "netto.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        for path in sorted(package_dir.rglob("*")):
+            if path.suffix in {".py", ".json"}:
+                zf.write(path, Path("netto") / path.relative_to(package_dir))
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1]); "
+        "import netto; from netto import data_loader; "
+        "assert netto.__file__.startswith(sys.argv[1]), netto.__file__; "
+        "print(len(data_loader.SUPPORTED_YEARS), netto.calc_netto(50000))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(archive)],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == [
+        str(len(data_loader.SUPPORTED_YEARS)),
+        str(netto.calc_netto(50000)),
+    ]

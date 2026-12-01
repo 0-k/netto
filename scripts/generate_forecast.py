@@ -11,7 +11,11 @@ extrapolates from it instead of overwriting it.
 Social security has its own SOCIAL_SECURITY_BASE_YEAR, because the
 Sozialversicherungsrechengrößen and the average Zusatzbeitrag of a year are
 fixed by regulation in the autumn before, usually ahead of the tax law. Its
-file for that year is kept and later years are extrapolated from it.
+file for that year is kept and later years are extrapolated from it. The
+2027 file holds the values per the cabinet draft of 2026-10-07 (Bundesrat
+consent pending) - verify against the final
+Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the
+extraordinary health-ceiling step (see the TODO in netto/data/README.md).
 
 Assumptions (edit below and re-run to regenerate):
 
@@ -54,6 +58,8 @@ Child benefits
     - Kindergeld and Kinderfreibetrag (incl. BEA) are indexed by
       TARIFF_INDEXATION per year, rounded to multiples of 12 EUR/year so
       monthly amounts stay whole euros.
+    - The Entlastungsbetrag für Alleinerziehende (§ 24b EStG) stays at its
+      BASE_YEAR value (it is not indexed; unchanged since 2023).
 
 Run from the repository root:  python scripts/generate_forecast.py
 """
@@ -66,9 +72,10 @@ DATA_DIR = Path(__file__).parent.parent / "netto" / "data"
 BASE_YEAR = 2026  # latest year with enacted (or preliminary official) data
 LAST_FORECAST_YEAR = 2032
 FORECAST_YEARS = range(BASE_YEAR + 1, LAST_FORECAST_YEAR + 1)
-# Latest year with official social security values (2027: Rechengrößen as
-# adopted by the federal cabinet on 2026-10-07, average Zusatzbeitrag as
-# announced on 2026-10-30)
+# Latest year whose social security file is kept as the extrapolation base
+# (2027: per the cabinet draft of 2026-10-07, Bundesrat consent pending -
+# verify against the final Sozialversicherungsrechengrößen-Verordnung 2027
+# and the law enacting the extraordinary health-ceiling step)
 SOCIAL_SECURITY_BASE_YEAR = 2027
 
 TARIFF_INDEXATION = 0.02  # yearly growth of tax bracket boundaries and soli threshold
@@ -89,7 +96,8 @@ PFLEGE_RATE_PATH = {
     2031: 0.020,
     2032: 0.020,
 }
-# Total average Zusatzbeitrag (not halved); official average 2026 and 2027: 2.9%
+# Total average Zusatzbeitrag (not halved); 2026 official average 2.9%,
+# 2027 2.9% per the unverified draft values (see netto/data/README.md)
 HEALTH_EXTRA_PATH = {
     2028: 0.030,
     2029: 0.031,
@@ -221,6 +229,15 @@ def main() -> None:
                 "year": year,
                 "kindergeld_per_child": kindergeld,
                 "kinderfreibetrag_per_child": kinderfreibetrag,
+                # § 24b EStG amounts are not indexed (unchanged since 2023)
+                "entlastungsbetrag_alleinerziehende": base_children[
+                    "entlastungsbetrag_alleinerziehende"
+                ],
+                "entlastungsbetrag_alleinerziehende_per_additional_child": (
+                    base_children[
+                        "entlastungsbetrag_alleinerziehende_per_additional_child"
+                    ]
+                ),
             },
         )
 

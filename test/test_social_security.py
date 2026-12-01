@@ -79,10 +79,12 @@ def test_calc_insurance_health(salary, expected, default_config):
 def test_calc_deductible_social_security(default_config):
     """Test deductible social security calculation"""
     assert social_security.calc_deductible_social_security(0, default_config) == 0
-    # https://www.lohn-info.de/vorsorgepauschale.html
+    # Pension 30000 * 9.3 % * 88 % = 2455.20; health 30000 * 8.0 % = 2400,
+    # less 4 % Krankengeld share (§ 10 Abs. 1 Nr. 3 S. 4 EStG) = 2304;
+    # nursing 30000 * 1.875 % = 562.50; each rounded up to full euros.
     assert (
         social_security.calc_deductible_social_security(30000, default_config)
-        == 2456 + 2310 + 563
+        == 2456 + 2304 + 563
     )
 
 
@@ -295,3 +297,48 @@ def test_contributions_are_zero_for_negative_salary():
     config = TaxConfig(year=2025)
     assert social_security.calc_insurance_pension(-100, config) == 0
     assert social_security.calc_social_security(-100, config) == 0
+
+
+@pytest.mark.parametrize("year", [2018, 2019, 2022, 2025, 2026])
+@pytest.mark.parametrize("salary", [30000, 55000, 200000])
+def test_deductible_health_contribution_is_reduced_by_four_percent(year, salary):
+    """§ 10 Abs. 1 Nr. 3 S. 4 EStG: 4 % of the contribution (incl. the
+    Zusatzbeitrag) finance the Krankengeld and are not deductible."""
+    config = TaxConfig(year=year)
+    assert social_security.calc_insurance_health_deductable(
+        salary, config
+    ) == pytest.approx(
+        social_security.calc_insurance_health(salary, config) * 0.96, abs=0.005
+    )
+
+
+def test_deductible_health_contribution_hand_computed():
+    # 2025: 7.3 % + 2.5 % / 2 = 8.55 % of 50,000 = 4,275; less 4 % = 4,104
+    assert social_security.calc_insurance_health_deductable(
+        50000, TaxConfig(year=2025)
+    ) == pytest.approx(4104)
+    # above the ceiling of 66,150: 5,655.83 * 0.96 = 5,429.59
+    assert social_security.calc_insurance_health_deductable(
+        100000, TaxConfig(year=2025)
+    ) == pytest.approx(66150 * 0.0855 * 0.96, abs=0.005)
+    # not the former flat 0.3 percentage points (8.25 % of 50,000 = 4,125)
+    assert social_security.calc_insurance_health_deductable(
+        50000, TaxConfig(year=2025)
+    ) != pytest.approx(4125)
+
+
+def test_deductible_health_contribution_follows_the_zusatzbeitrag():
+    """The 4 % also apply to the Zusatzbeitrag of an expensive Krankenkasse."""
+    config = TaxConfig(year=2025, extra_health_insurance=0.04)
+    assert social_security.calc_insurance_health_deductable(
+        40000, config
+    ) == pytest.approx(40000 * (0.073 + 0.02) * 0.96)
+
+
+def test_deductible_health_contribution_is_not_ceiled_up_by_float_noise():
+    """An exact euro amount must not become one euro more in the deduction."""
+    config = TaxConfig(year=2025)
+    # 50,000 * 8.55 % * 0.96 = 4,104 exactly
+    assert social_security.calc_deductible_social_security(50000, config) == (
+        4650 + 4104 + 1200
+    )

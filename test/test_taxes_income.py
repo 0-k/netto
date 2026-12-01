@@ -68,12 +68,12 @@ def test_get_marginal_tax_rate_married(taxable_income, expected_rate):
     ],
 )
 def test_sameness_of_calc_income_tax_methods(taxable_income, default_config):
-    """Test that both income tax calculation methods give similar results"""
+    """Both methods agree; the formula result is floored to full euros"""
     result_direct = taxes_income.calc_income_tax(taxable_income, default_config)
     result_integration = taxes_income.calc_income_tax_by_integration(
         taxable_income, default_config
     )
-    assert abs(result_direct - result_integration) < 0.1
+    assert -0.1 < result_integration - result_direct < 1.1
 
 
 @pytest.mark.parametrize(
@@ -110,7 +110,8 @@ def test_sameness_of_calc_income_tax_methods_married(taxable_income):
     result_integration = taxes_income.calc_income_tax_by_integration(
         taxable_income, married_config
     )
-    assert abs(result_direct - result_integration) < 0.5
+    # splitting doubles the floored tax on half the income: up to 2 EUR lower
+    assert -0.1 < result_integration - result_direct < 2.1
 
 
 @pytest.mark.parametrize(
@@ -191,7 +192,8 @@ def test_integration_matches_formula_at_bracket_boundaries(year, is_married):
             integrated = taxes_income.calc_income_tax_by_integration(
                 taxable_income, config
             )
-            assert abs(direct - integrated) < 1
+            # floored to full euros (twice under splitting)
+            assert -0.1 < integrated - direct < factor + 0.1
 
 
 def test_integration_exact_for_very_high_income():
@@ -209,3 +211,77 @@ def test_calc_income_tax_with_progression_is_exported():
         is taxes_income.calc_income_tax_with_progression
     )
     assert "calc_income_tax_with_progression" in netto.__all__
+
+
+def test_calc_income_tax_returns_full_euros():
+    """§ 32a EStG floors the tax to full euros (it used to be unrounded)."""
+    for year in (2018, 2022, 2026, 2032):
+        for is_married in (False, True):
+            config = TaxConfig(year=year, is_married=is_married)
+            for taxable_income in (15000, 33333, 71234.56, 123456, 400000):
+                tax = taxes_income.calc_income_tax(taxable_income, config)
+                assert tax == int(tax)
+                assert isinstance(tax, float)
+                # never above the unrounded integral of the marginal rates
+                assert (
+                    tax
+                    <= taxes_income.calc_income_tax_by_integration(
+                        taxable_income, config
+                    )
+                    + 0.05
+                )
+
+
+def test_calc_income_tax_floors_instead_of_rounding():
+    # 2022, 30,000 EUR: z = 1.5074, (206.43 z + 2397) z + 869.32 = 4,951.63;
+    # round() would give 4,952
+    assert taxes_income.calc_income_tax(30000, TaxConfig(year=2022)) == 4951
+    # the taxable income is floored as well: 30,000.99 is taxed like 30,000
+    assert taxes_income.calc_income_tax(30000.99, TaxConfig(year=2022)) == 4951
+
+
+def test_calc_income_tax_zero_is_float():
+    assert taxes_income.calc_income_tax(0, TaxConfig(year=2025)) == 0
+    assert isinstance(taxes_income.calc_income_tax(0, TaxConfig(year=2025)), float)
+
+
+@pytest.mark.parametrize(
+    "year,base",
+    [(2018, 1908), (2019, 1908), (2020, 4008), (2021, 4008)]
+    + [(2022, 4008), (2023, 4260), (2024, 4260), (2025, 4260), (2026, 4260)],
+)
+def test_single_parent_relief_amounts(year, base):
+    """§ 24b EStG: base amount plus 240 EUR per further child."""
+    for num_children in (1, 2, 4):
+        config = TaxConfig(year=year, num_children=num_children, single_parent=True)
+        assert taxes_income.calc_single_parent_relief(config) == base + 240 * (
+            num_children - 1
+        )
+
+
+def test_single_parent_relief_is_zero_without_the_flag():
+    assert taxes_income.calc_single_parent_relief() == 0
+    assert taxes_income.calc_single_parent_relief(TaxConfig(num_children=3)) == 0
+    assert (
+        taxes_income.calc_single_parent_relief(
+            TaxConfig(is_married=True, num_children=3)
+        )
+        == 0
+    )
+
+
+def test_single_parent_relief_reduces_taxable_income():
+    plain = TaxConfig(year=2025, num_children=2)
+    relieved = TaxConfig(year=2025, num_children=2, single_parent=True)
+    assert taxes_income.calc_taxable_income(
+        50000, 9000, config=plain
+    ) - taxes_income.calc_taxable_income(50000, 9000, config=relieved) == (4260 + 240)
+    # never below zero
+    assert taxes_income.calc_taxable_income(3000, 0, config=relieved) == 0
+
+
+def test_single_parent_relief_is_exported():
+    import netto
+
+    assert netto.calc_single_parent_relief is taxes_income.calc_single_parent_relief
+    assert "calc_single_parent_relief" in netto.__all__

@@ -2,6 +2,7 @@ import math
 from dataclasses import replace
 
 from netto.config import TaxConfig
+from netto.data_loader import child_benefits as CHILD_BENEFITS_DATA
 from netto.data_loader import deductions as DEDUCTIONS_DATA
 from netto.data_loader import tax_curve as TAX_CURVE_DATA
 
@@ -70,6 +71,45 @@ def __calc_gradient(x_i: float, x_j: float, y_i: float, y_j: float, x: float) ->
     return (1 - (x_j - x) / (x_j - x_i)) * (y_j - y_i) + y_i
 
 
+def calc_single_parent_relief(config: TaxConfig | None = None) -> float:
+    """
+    Entlastungsbetrag für Alleinerziehende (§ 24b EStG) for the configuration.
+
+    A base amount plus an increase for the second and every further child.
+    It is only granted with ``single_parent=True``; not every unmarried
+    parent qualifies (the child must live in the household and no other
+    adult may share it), so it is never applied automatically.
+
+    Parameters
+    ----------
+    config : TaxConfig, optional
+        Tax configuration (uses default if not provided)
+
+    Returns
+    -------
+    float
+        Yearly relief amount in EUR that reduces the taxable income; 0
+        unless ``config.single_parent`` is set
+
+    Examples
+    --------
+    >>> calc_single_parent_relief(
+    ...     TaxConfig(year=2025, num_children=2, single_parent=True)
+    ... )
+    4500.0
+    """
+    if config is None:
+        config = TaxConfig()
+    if not config.single_parent:
+        return 0.0
+    data = CHILD_BENEFITS_DATA[config.year]
+    return float(
+        data["entlastungsbetrag_alleinerziehende"]
+        + data["entlastungsbetrag_alleinerziehende_per_additional_child"]
+        * (config.num_children - 1)
+    )
+
+
 def calc_taxable_income(
     salary: float,
     deductible_social_security: float,
@@ -83,7 +123,8 @@ def calc_taxable_income(
     Applies the year-specific employee lump-sum deduction
     (Arbeitnehmer-Pauschbetrag) per earner and the special expenses lump sum
     (Sonderausgaben-Pauschbetrag), which doubles for married couples under
-    joint assessment.
+    joint assessment. With ``config.single_parent`` the Entlastungsbetrag
+    für Alleinerziehende (§ 24b EStG) is deducted as well.
 
     Parameters
     ----------
@@ -125,14 +166,27 @@ def calc_taxable_income(
     return math.floor(
         max(
             0,
-            income - deductible_social_security - sonderausgaben - deductibles_other,
+            income
+            - calc_single_parent_relief(config)
+            - deductible_social_security
+            - sonderausgaben
+            - deductibles_other,
         )
     )
 
 
 def calc_income_tax(taxable_income: float, config: TaxConfig | None = None) -> float:
     """
-    Calculate the income tax for a given taxable income.
+    Calculate the income tax with the statutory tariff formula (§ 32a EStG).
+
+    Follows the wording of the law: the taxable income is rounded down to
+    full euros, the tariff formula of its zone is applied and the resulting
+    tax is rounded down to full euros. Under joint assessment
+    (Ehegattensplitting) the tax is twice the tax on half the joint taxable
+    income (§ 32a Abs. 5 EStG).
+
+    ``calc_netto`` uses ``calc_income_tax_by_integration`` instead, which is
+    not rounded and can differ from this function by about one euro.
 
     Parameters
     ----------
@@ -144,12 +198,12 @@ def calc_income_tax(taxable_income: float, config: TaxConfig | None = None) -> f
     Returns
     -------
     income_tax: float
-        The income tax for the given taxable income.
+        The income tax in full euros.
 
     Examples
     --------
-    # Calculate income tax for a taxable income of 10000
-    calc_income_tax(10000)
+    >>> calc_income_tax(50000, TaxConfig(year=2025))
+    10691.0
     """
     if config is None:
         config = TaxConfig()
@@ -160,31 +214,25 @@ def calc_income_tax(taxable_income: float, config: TaxConfig | None = None) -> f
             taxable_income / 2, replace(config, is_married=False)
         )
 
-    taxable_income = round(taxable_income)
-    if taxable_income <= TAX_CURVE_DATA[config.year][0]["step"]:
-        return 0
-    elif taxable_income <= TAX_CURVE_DATA[config.year][1]["step"]:
-        y = (taxable_income - TAX_CURVE_DATA[config.year][0]["step"]) / 10000
-        return (
-            TAX_CURVE_DATA[config.year][1]["const"][0] * y
-            + TAX_CURVE_DATA[config.year][1]["const"][1]
-        ) * y
-    elif taxable_income <= TAX_CURVE_DATA[config.year][2]["step"]:
-        z = (taxable_income - TAX_CURVE_DATA[config.year][1]["step"]) / 10000
-        return (
-            TAX_CURVE_DATA[config.year][2]["const"][0] * z
-            + TAX_CURVE_DATA[config.year][2]["const"][1]
-        ) * z + TAX_CURVE_DATA[config.year][2]["const"][2]
-    elif taxable_income <= TAX_CURVE_DATA[config.year][3]["step"]:
-        return (
-            TAX_CURVE_DATA[config.year][2]["rate"] * taxable_income
-            - TAX_CURVE_DATA[config.year][3]["const"][0]
-        )
+    curve = TAX_CURVE_DATA[config.year]
+    taxable_income = math.floor(taxable_income)
+    if taxable_income <= curve[0]["step"]:
+        return 0.0
+    elif taxable_income <= curve[1]["step"]:
+        y = (taxable_income - curve[0]["step"]) / 10000
+        income_tax = (curve[1]["const"][0] * y + curve[1]["const"][1]) * y
+    elif taxable_income <= curve[2]["step"]:
+        z = (taxable_income - curve[1]["step"]) / 10000
+        income_tax = (curve[2]["const"][0] * z + curve[2]["const"][1]) * z + curve[2][
+            "const"
+        ][2]
+    elif taxable_income < curve[3]["step"]:
+        income_tax = curve[2]["rate"] * taxable_income - curve[3]["const"][0]
     else:
-        return (
-            TAX_CURVE_DATA[config.year][3]["rate"] * taxable_income
-            - TAX_CURVE_DATA[config.year][3]["const"][1]
-        )
+        income_tax = curve[3]["rate"] * taxable_income - curve[3]["const"][1]
+    # Rounded to 1e-6 first so that binary noise just below a full euro
+    # (1234.9999999998) is not floored a whole euro too low.
+    return float(math.floor(round(income_tax, 6)))
 
 
 def calc_income_tax_with_progression(

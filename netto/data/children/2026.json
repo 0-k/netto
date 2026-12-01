@@ -1,5 +1,7 @@
 {
   "year": 2026,
   "kindergeld_per_child": 3108,
-  "kinderfreibetrag_per_child": 9756
+  "kinderfreibetrag_per_child": 9756,
+  "entlastungsbetrag_alleinerziehende": 4260,
+  "entlastungsbetrag_alleinerziehende_per_additional_child": 240
 }

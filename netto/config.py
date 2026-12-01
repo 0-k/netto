@@ -1,24 +1,59 @@
+import math
+import numbers
 from dataclasses import dataclass
 
 from netto.data_loader import SUPPORTED_YEARS
-from netto.exceptions import InvalidConfiguration, UnsupportedTaxYear
+from netto.exceptions import (
+    InvalidConfiguration,
+    InvalidInputType,
+    UnsupportedTaxYear,
+)
 
 
-def _check_rate(name: str, value: object) -> None:
+def _check_real(name: str, value: object) -> float:
+    """Return ``value`` as a float; reject everything that is not a real number.
+
+    Accepts any ``numbers.Real`` (int, float, NumPy scalars, Fraction) except
+    bool, which is an int subclass but never a sensible amount or rate.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise InvalidInputType(f"{name} must be a number, got {type(value)}")
+    try:
+        return float(value)
+    except OverflowError:  # an int beyond the float range
+        return math.inf if value > 0 else -math.inf
+
+
+def _check_int(name: str, value: object) -> int:
+    """Return ``value`` as an int; accepts any ``numbers.Integral`` but bool."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise InvalidInputType(f"{name} must be int, got {type(value)}")
+    return int(value)
+
+
+def _check_bool(name: str, value: object) -> None:
+    if not isinstance(value, bool):
+        raise InvalidInputType(f"{name} must be bool, got {type(value)}")
+
+
+def _check_rate(name: str, value: object) -> float:
     """Rates are fractions of the base (0.09 for 9 %), not percentages."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise TypeError(f"{name} must be a number, got {type(value)}")
-    if not 0 <= value <= 1:  # also rejects NaN
+    rate = _check_real(name, value)
+    if not 0 <= rate <= 1:  # also rejects NaN
         raise InvalidConfiguration(
             f"{name} must be a fraction between 0 and 1 "
             f"(e.g. 0.09 for 9 %), got {value}"
         )
+    return rate
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class TaxConfig:
     """
     Configuration for tax and social security calculations.
+
+    Instances are immutable: derive a variant with ``dataclasses.replace``
+    (``replace(config, year=2026)``), which re-runs the validation.
 
     Parameters
     ----------
@@ -44,6 +79,12 @@ class TaxConfig:
     church_tax : float
         Church tax rate as a fraction of the income tax (0.09 or 0.08
         depending on the state; set to 0.0 for none)
+    single_parent : bool
+        Claim the Entlastungsbetrag für Alleinerziehende (§ 24b EStG), which
+        reduces the taxable income. Opt-in, because not every unmarried
+        parent qualifies: the child must live in the household and no other
+        adult may share it. Requires ``is_married=False`` and
+        ``num_children > 0``.
 
     Raises
     ------
@@ -51,9 +92,10 @@ class TaxConfig:
         If ``year`` is not covered by the bundled tax data
     InvalidConfiguration
         If a value is out of range (negative ``num_children``, a rate
-        outside 0..1)
-    TypeError
-        If a value has the wrong type
+        outside 0..1) or ``single_parent`` is combined with
+        ``is_married=True`` or no children
+    InvalidInputType
+        If a value has the wrong type (a ``TypeError`` subclass)
 
     Examples
     --------
@@ -62,6 +104,7 @@ class TaxConfig:
     >>> TaxConfig(year=2026, is_married=True, num_children=2)
     >>> TaxConfig(church_tax=0.0)
     >>> TaxConfig(extra_health_insurance=0.019)  # cheap Krankenkasse
+    >>> TaxConfig(num_children=1, single_parent=True)  # Alleinerziehende
     """
 
     year: int = 2025
@@ -70,30 +113,40 @@ class TaxConfig:
     is_married: bool = False
     extra_health_insurance: float | None = None
     church_tax: float = 0.09
+    single_parent: bool = False
 
     def __post_init__(self):
-        """Validate configuration values."""
-        if isinstance(self.year, bool) or not isinstance(self.year, int):
-            raise TypeError(f"year must be int, got {type(self.year)}")
-        if self.year not in SUPPORTED_YEARS:
+        """Validate and normalize configuration values."""
+        # The dataclass is frozen; normalized values are stored like the
+        # generated __init__ does.
+        store = object.__setattr__
+        year = _check_int("year", self.year)
+        if year not in SUPPORTED_YEARS:
             raise UnsupportedTaxYear(
                 f"year must be between {SUPPORTED_YEARS[0]} and "
-                f"{SUPPORTED_YEARS[-1]}, got {self.year}"
+                f"{SUPPORTED_YEARS[-1]}, got {year}"
             )
-        if not isinstance(self.has_children, bool):
-            raise TypeError(f"has_children must be bool, got {type(self.has_children)}")
-        if not isinstance(self.num_children, int) or isinstance(
-            self.num_children, bool
-        ):
-            raise TypeError(f"num_children must be int, got {type(self.num_children)}")
-        if self.num_children < 0:
+        store(self, "year", year)
+        _check_bool("has_children", self.has_children)
+        num_children = _check_int("num_children", self.num_children)
+        if num_children < 0:
             raise InvalidConfiguration(
-                f"num_children must be non-negative, got {self.num_children}"
+                f"num_children must be non-negative, got {num_children}"
             )
-        if self.num_children > 0:
-            self.has_children = True
-        if not isinstance(self.is_married, bool):
-            raise TypeError(f"is_married must be bool, got {type(self.is_married)}")
+        store(self, "num_children", num_children)
+        if num_children > 0:
+            store(self, "has_children", True)
+        _check_bool("is_married", self.is_married)
         if self.extra_health_insurance is not None:
-            _check_rate("extra_health_insurance", self.extra_health_insurance)
-        _check_rate("church_tax", self.church_tax)
+            store(
+                self,
+                "extra_health_insurance",
+                _check_rate("extra_health_insurance", self.extra_health_insurance),
+            )
+        store(self, "church_tax", _check_rate("church_tax", self.church_tax))
+        _check_bool("single_parent", self.single_parent)
+        if self.single_parent and (self.is_married or num_children == 0):
+            raise InvalidConfiguration(
+                "single_parent (Entlastungsbetrag für Alleinerziehende, "
+                "§ 24b EStG) requires is_married=False and num_children > 0"
+            )

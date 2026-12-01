@@ -2,7 +2,7 @@ import math
 
 from scipy.optimize import brentq
 
-from netto.config import TaxConfig
+from netto.config import TaxConfig, _check_real
 from netto.exceptions import InvalidConfiguration, InvalidSalary
 from netto.social_security import calc_deductible_social_security, calc_social_security
 from netto.taxes_children import apply_guenstigerpruefung, calc_kindergeld
@@ -10,14 +10,18 @@ from netto.taxes_income import calc_income_tax_with_progression, calc_taxable_in
 from netto.taxes_other import calc_church_tax, calc_soli
 
 
-def _check_amount(name: str, value: object, allow_negative: bool = False) -> None:
-    """Reject non-numeric, non-finite and (by default) negative amounts."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise TypeError(f"{name} must be a number, got {type(value)}")
-    if not math.isfinite(value):
+def _check_amount(name: str, value: object) -> float:
+    """Return a finite, non-negative amount as a float.
+
+    Accepts any real number type (int, float, NumPy scalars); the conversion
+    keeps the arithmetic in double precision whatever the input type.
+    """
+    amount = _check_real(name, value)
+    if not math.isfinite(amount):
         raise InvalidSalary(f"{name} must be finite, got {value}")
-    if value < 0 and not allow_negative:
+    if amount < 0:
         raise InvalidSalary(f"{name} must be non-negative, got {value}")
+    return amount
 
 
 def calc_netto(
@@ -74,8 +78,9 @@ def calc_netto(
         If an amount is negative or not finite
     InvalidConfiguration
         If ``partner_salary`` is given without ``is_married=True``
-    TypeError
-        If an amount is not a number
+    InvalidInputType
+        If an amount is not a real number (a ``TypeError`` subclass; NumPy
+        scalars are accepted)
 
     Examples
     --------
@@ -88,10 +93,10 @@ def calc_netto(
     """
     if config is None:
         config = TaxConfig()
-    _check_amount("salary", salary)
-    _check_amount("deductibles", deductibles)
-    _check_amount("partner_salary", partner_salary)
-    _check_amount("progression_income", progression_income)
+    salary = _check_amount("salary", salary)
+    deductibles = _check_amount("deductibles", deductibles)
+    partner_salary = _check_amount("partner_salary", partner_salary)
+    progression_income = _check_amount("progression_income", progression_income)
     if partner_salary > 0 and not config.is_married:
         raise InvalidConfiguration(
             "partner_salary requires is_married=True, as only jointly "
@@ -204,7 +209,7 @@ def calc_inverse_netto(
     """
     if config is None:
         config = TaxConfig()
-    _check_amount("desired_netto", desired_netto)
+    desired_netto = _check_amount("desired_netto", desired_netto)
 
     def f(salary):
         return (

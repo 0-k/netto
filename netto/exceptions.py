@@ -2,7 +2,8 @@
 Exception hierarchy of the netto library.
 
 All exceptions derive from :class:`NettoError`. The specific ones also
-derive from :class:`ValueError`, so code that caught ``ValueError`` before
+derive from :class:`ValueError` (or, for :class:`InvalidInputType`, from
+:class:`TypeError`), so code that caught the built-in exceptions before
 these classes existed keeps working.
 """
 
@@ -21,3 +22,7 @@ class InvalidSalary(NettoError, ValueError):
 
 class InvalidConfiguration(NettoError, ValueError):
     """A configuration value or combination of arguments is invalid."""
+
+
+class InvalidInputType(NettoError, TypeError):
+    """An argument has the wrong type (e.g. a string where a number is due)."""

@@ -11,6 +11,11 @@ from netto.data_loader import correction_factor_pensions, social_security_curve
 NURSING_CHILD_DISCOUNT = 0.0025
 NURSING_CHILD_DISCOUNT_MAX_CHILDREN = 4
 
+# Share of the health contribution that finances the Krankengeld entitlement
+# and is therefore not deductible: a flat 4 % of the contribution
+# (§ 10 Abs. 1 Nr. 3 Satz 4 EStG).
+HEALTH_KRANKENGELD_SHARE = 0.04
+
 # Health Zusatzbeitrag: paid by the employee alone until 2018, shared
 # equally with the employer since 2019-01-01 (GKV-Versichertenentlastungsgesetz).
 HEALTH_EXTRA_PARITY_FROM_YEAR = 2019
@@ -274,8 +279,9 @@ def calc_insurance_health_deductable(
     """
     Tax-deductible part of the yearly employee health insurance contribution.
 
-    The share that finances the Krankengeld entitlement is not deductible
-    (§ 10 Abs. 1 Nr. 3 EStG); it is approximated as 0.3 percentage points.
+    The share that finances the Krankengeld entitlement is not deductible:
+    the contribution (including the Zusatzbeitrag) is reduced by 4 %
+    (§ 10 Abs. 1 Nr. 3 Satz 4 EStG).
 
     Parameters
     ----------
@@ -292,11 +298,12 @@ def calc_insurance_health_deductable(
     Examples
     --------
     >>> calc_insurance_health_deductable(50000, TaxConfig(year=2025))
+    4104.0
     """
-    if config is None:
-        config = TaxConfig()
-    return __get_value(
-        salary, "health", _health_extra_employee_share(config) - 0.003, config=config
+    # Rounded to cents so that binary noise (4032.0000000001) cannot push the
+    # euro ceiling in calc_deductible_social_security up by one.
+    return round(
+        calc_insurance_health(salary, config) * (1 - HEALTH_KRANKENGELD_SHARE), 2
     )
 
 

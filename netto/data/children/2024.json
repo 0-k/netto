@@ -1,5 +1,7 @@
 {
   "year": 2024,
   "kindergeld_per_child": 3000,
-  "kinderfreibetrag_per_child": 9540
+  "kinderfreibetrag_per_child": 9540,
+  "entlastungsbetrag_alleinerziehende": 4260,
+  "entlastungsbetrag_alleinerziehende_per_additional_child": 240
 }

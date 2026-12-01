@@ -1,5 +1,7 @@
 {
   "year": 2019,
   "kindergeld_per_child": 2388,
-  "kinderfreibetrag_per_child": 7620
+  "kinderfreibetrag_per_child": 7620,
+  "entlastungsbetrag_alleinerziehende": 1908,
+  "entlastungsbetrag_alleinerziehende_per_additional_child": 240
 }

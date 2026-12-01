@@ -2,12 +2,14 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 import netto.main as main
 from netto.config import TaxConfig
 from netto.exceptions import (
     InvalidConfiguration,
+    InvalidInputType,
     InvalidSalary,
     NettoError,
     UnsupportedTaxYear,
@@ -34,10 +36,10 @@ def alternate_config():
     "salary,expected",
     [
         (0, 0),
-        (30000, 20554.38),
-        (60000, 35796.68),
-        (90000, 49956.92),
-        (120000, 64965.08),
+        (30000, 20552.06),
+        (60000, 35791.96),
+        (90000, 49950.54),
+        (120000, 64958.97),
     ],
 )
 def test_calc_netto_with_default_config(salary, expected, default_config):
@@ -49,10 +51,10 @@ def test_calc_netto_with_default_config(salary, expected, default_config):
 @pytest.mark.parametrize(
     "salary,expected",
     [
-        (30000, 20894.58),
-        (60000, 36909.71),
-        (90000, 52091.39),
-        (120000, 68238.23),
+        (30000, 20892.7),
+        (60000, 36905.31),
+        (90000, 52086.0),
+        (120000, 68233.14),
     ],
 )
 def test_calc_netto_with_alternate_config(salary, expected, alternate_config):
@@ -64,10 +66,10 @@ def test_calc_netto_with_alternate_config(salary, expected, alternate_config):
 @pytest.mark.parametrize(
     "desired_netto,expected_gross",
     [
-        (20894.58, 30000),
-        (36909.71, 60000),
-        (52091.39, 90000),
-        (68238.23, 120000),
+        (20892.7, 30000),
+        (36905.31, 60000),
+        (52086.0, 90000),
+        (68233.14, 120000),
     ],
 )
 def test_calc_inverse_netto(desired_netto, expected_gross, alternate_config):
@@ -93,10 +95,10 @@ def married_config():
 @pytest.mark.parametrize(
     "salary,expected",
     [
-        (50000, 36262.01),
-        (100000, 67016.96),
-        (150000, 98603.98),  # income tax 33940 is below married soli threshold 39900
-        (250000, 152445.93),
+        (50000, 36256.84),
+        (100000, 67007.88),
+        (150000, 98592.43),  # income tax 33940 is below married soli threshold 39900
+        (250000, 152433.52),
     ],
 )
 def test_calc_netto_married(salary, expected, married_config):
@@ -117,7 +119,7 @@ def test_calc_netto_married_higher_than_single(married_config):
 def test_calc_netto_dual_income(married_config):
     """Test household netto for a dual-income married couple"""
     result = main.calc_netto(80000, config=married_config, partner_salary=80000)
-    assert abs(result - 96345.38) < 1
+    assert abs(result - 96322.7) < 1
 
 
 def test_calc_netto_dual_income_pays_more_social_security(married_config):
@@ -316,3 +318,120 @@ def test_exceptions_share_a_base_and_stay_value_errors():
     for exception in (InvalidSalary, InvalidConfiguration, UnsupportedTaxYear):
         assert issubclass(exception, NettoError)
         assert issubclass(exception, ValueError)
+
+
+@pytest.mark.parametrize(
+    "salary",
+    [np.int64(50000), np.int32(50000), np.float64(50000), np.float32(5e4)],
+)
+def test_calc_netto_accepts_numpy_scalars(salary, default_config):
+    """NumPy scalars are numbers.Real but mostly not int/float subclasses."""
+    result = main.calc_netto(salary, config=default_config)
+    assert result == main.calc_netto(50000, config=default_config)
+    assert type(result) is float
+
+
+def test_calc_netto_accepts_numpy_scalars_for_every_amount(married_config):
+    expected = main.calc_netto(
+        80000,
+        deductibles=1000,
+        config=married_config,
+        partner_salary=40000,
+        progression_income=5000,
+    )
+    assert (
+        main.calc_netto(
+            np.float32(80000),
+            deductibles=np.int64(1000),
+            config=married_config,
+            partner_salary=np.float64(40000),
+            progression_income=np.int16(5000),
+        )
+        == expected
+    )
+
+
+def test_calc_netto_over_a_numpy_array(default_config):
+    salaries = np.linspace(20000, 100000, 5)
+    assert [main.calc_netto(s, config=default_config) for s in salaries] == [
+        main.calc_netto(float(s), config=default_config) for s in salaries
+    ]
+
+
+def test_calc_inverse_netto_accepts_numpy_scalars(default_config):
+    assert main.calc_inverse_netto(
+        np.float64(30000), config=default_config
+    ) == main.calc_inverse_netto(30000, config=default_config)
+    assert main.calc_inverse_netto(
+        np.int64(30000), config=default_config
+    ) == main.calc_inverse_netto(30000, config=default_config)
+
+
+@pytest.mark.parametrize("value", ["50000", None, True, np.bool_(True), [50000], 5j])
+def test_non_numeric_amounts_raise_a_netto_type_error(value):
+    with pytest.raises(InvalidInputType, match="salary must be a number") as excinfo:
+        main.calc_netto(value)
+    assert isinstance(excinfo.value, TypeError)
+    assert isinstance(excinfo.value, NettoError)
+    with pytest.raises(InvalidInputType, match="desired_netto"):
+        main.calc_inverse_netto(value)
+
+
+def test_numpy_non_finite_and_negative_amounts_are_invalid_salaries():
+    for value in (np.float64("nan"), np.float32("inf"), np.int64(-1)):
+        with pytest.raises(InvalidSalary):
+            main.calc_netto(value)
+
+
+def test_check_amount_has_no_allow_negative_escape_hatch():
+    import inspect
+
+    assert list(inspect.signature(main._check_amount).parameters) == ["name", "value"]
+
+
+def test_invalid_input_type_is_exported():
+    import netto
+
+    assert netto.InvalidInputType is InvalidInputType
+    assert "InvalidInputType" in netto.__all__
+
+
+def test_single_parent_relief_lowers_the_tax():
+    """§ 24b EStG: 4,260 EUR less taxable income for a single parent."""
+    base = TaxConfig(year=2025, num_children=1, church_tax=0.0)
+    relieved = TaxConfig(year=2025, num_children=1, church_tax=0.0, single_parent=True)
+    gain = main.calc_netto(60000, config=relieved) - main.calc_netto(60000, config=base)
+    # between the entry rate and the top rate on 4,260 EUR
+    assert 0.14 * 4260 < gain < 0.42 * 4260
+    # same social security, same Kindergeld: only the tax differs
+    assert main.calc_netto(5000, config=relieved) == main.calc_netto(5000, config=base)
+
+
+def test_single_parent_is_opt_in():
+    """Unmarried parents do not get the relief automatically."""
+    assert main.calc_netto(
+        60000, config=TaxConfig(year=2025, num_children=1)
+    ) == main.calc_netto(
+        60000, config=TaxConfig(year=2025, num_children=1, single_parent=False)
+    )
+
+
+def test_single_parent_relief_equals_a_deduction_of_the_same_amount():
+    base = TaxConfig(year=2026, num_children=2)
+    relieved = TaxConfig(year=2026, num_children=2, single_parent=True)
+    assert main.calc_netto(70000, config=relieved) == main.calc_netto(
+        70000, deductibles=4260 + 240, config=base
+    )
+
+
+def test_calc_inverse_netto_roundtrip_single_parent():
+    config = TaxConfig(year=2025, num_children=1, single_parent=True)
+    gross = main.calc_inverse_netto(40000, config=config)
+    assert main.calc_netto(gross, config=config) == pytest.approx(40000, abs=1)
+
+
+def test_integer_beyond_float_range_is_an_invalid_salary():
+    with pytest.raises(InvalidSalary, match="salary must be finite"):
+        main.calc_netto(10**400)
+    with pytest.raises(InvalidSalary, match="non-negative|finite"):
+        main.calc_netto(-(10**400))

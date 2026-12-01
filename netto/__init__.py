@@ -3,6 +3,7 @@ from importlib.metadata import PackageNotFoundError, version
 from netto.config import TaxConfig
 from netto.exceptions import (
     InvalidConfiguration,
+    InvalidInputType,
     InvalidSalary,
     NettoError,
     UnsupportedTaxYear,
@@ -30,6 +31,7 @@ from netto.taxes_income import (
     calc_income_tax,
     calc_income_tax_by_integration,
     calc_income_tax_with_progression,
+    calc_single_parent_relief,
     calc_taxable_income,
     get_marginal_tax_rate,
 )
@@ -52,6 +54,7 @@ __all__ = [
     "UnsupportedTaxYear",
     "InvalidSalary",
     "InvalidConfiguration",
+    "InvalidInputType",
     # Social Security
     "calc_social_security",
     "calc_deductible_social_security",
@@ -69,6 +72,7 @@ __all__ = [
     "calc_income_tax_by_integration",
     "calc_income_tax_with_progression",
     "calc_taxable_income",
+    "calc_single_parent_relief",
     "get_marginal_tax_rate",
     # Other Taxes
     "calc_soli",

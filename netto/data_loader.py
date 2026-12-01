@@ -16,29 +16,35 @@ The loaded data is exposed as module-level variables for easy import:
 """
 
 import json
-from pathlib import Path
+from importlib.resources import files
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-DATA_DIR = Path(__file__).parent / "data"
+# The bundled data directory as an importlib.resources Traversable, so the
+# data is also found when the package is imported from a zip archive.
+DATA_DIR = files("netto") / "data"
 
 
 def _available_years(subdirectory: str) -> list[int]:
     """Years for which ``netto/data/<subdirectory>/<year>.json`` exists."""
-    return sorted(
-        int(path.stem)
-        for path in (DATA_DIR / subdirectory).glob("*.json")
-        if path.stem.isdigit()
-    )
+    years = []
+    for entry in DATA_DIR.joinpath(subdirectory).iterdir():
+        stem, dot, suffix = entry.name.rpartition(".")
+        if dot and suffix == "json" and stem.isdigit():
+            years.append(int(stem))
+    return sorted(years)
 
 
 def _read_validated(subdirectory: str, year: int, model: type[BaseModel], label: str):
     """Read ``<subdirectory>/<year>.json`` and validate it against ``model``."""
-    file_path = DATA_DIR / subdirectory / f"{year}.json"
-    if not file_path.exists():
+    file_path = DATA_DIR.joinpath(subdirectory, f"{year}.json")
+    if not file_path.is_file():
         raise FileNotFoundError(f"{label} not found for year {year}")
-    with open(file_path, encoding="utf-8") as f:
-        data = model(**json.load(f))
+    try:
+        data = model(**json.loads(file_path.read_text(encoding="utf-8")))
+    except ValidationError as error:
+        # Name the file: pydantic only reports the field
+        raise ValueError(f"Invalid data file {file_path}: {error}") from error
     if data.year != year:
         raise ValueError(
             f"{file_path} declares year {data.year}, expected {year} "
@@ -63,7 +69,7 @@ class TaxBracket(BaseModel):
 
 
 class TaxCurve(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     brackets: dict[str, TaxBracket] = Field(description="Tax brackets (0-3)")
 
     @field_validator("brackets")
@@ -101,15 +107,26 @@ class SocialSecurityEntry(BaseModel):
 
 
 class SocialSecurity(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     pension: SocialSecurityEntry
     unemployment: SocialSecurityEntry
     health: SocialSecurityEntry
     nursing: SocialSecurityEntry
 
+    @model_validator(mode="after")
+    def require_extra_rates(self):
+        """``extra`` is optional per entry but mandatory for health/nursing."""
+        for field, meaning in (
+            ("health", "average Zusatzbeitrag"),
+            ("nursing", "childless surcharge"),
+        ):
+            if getattr(self, field).extra is None:
+                raise ValueError(f"{field}.extra ({meaning}) is required")
+        return self
+
 
 class SoliCurve(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     start_taxable_income: float = Field(
         gt=0, description="Income threshold where soli starts"
     )
@@ -120,12 +137,12 @@ class SoliCurve(BaseModel):
 
 
 class PensionFactor(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     factor: float = Field(ge=0, le=1, description="Pension deduction factor")
 
 
 class Deductions(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     werbungskosten_pauschbetrag: float = Field(
         ge=0, description="Employee lump-sum deduction (Arbeitnehmer-Pauschbetrag)"
     )
@@ -135,13 +152,21 @@ class Deductions(BaseModel):
 
 
 class ChildBenefits(BaseModel):
-    year: int = Field(ge=2018, le=2035, description="Tax year")
+    year: int = Field(ge=2018, description="Tax year")
     kindergeld_per_child: float = Field(
         ge=0, description="Yearly Kindergeld per child (first/second child rate)"
     )
     kinderfreibetrag_per_child: float = Field(
         ge=0,
         description="Yearly child allowance per child incl. BEA, both parents",
+    )
+    entlastungsbetrag_alleinerziehende: float = Field(
+        ge=0,
+        description="Yearly relief for single parents with one child (§ 24b EStG)",
+    )
+    entlastungsbetrag_alleinerziehende_per_additional_child: float = Field(
+        ge=0,
+        description="Increase of the single parent relief per further child",
     )
 
 
