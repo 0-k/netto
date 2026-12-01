@@ -4,7 +4,7 @@
 
 **Netto** is a German income tax (Einkommensteuer) and social security (Sozialabgaben) calculator written in Python. It calculates net income from gross salary considering various tax brackets, social security contributions, solidarity tax (Solidaritätszuschlag), and optional church tax.
 
-**Current Version**: 0.2.0
+**Current Version**: 0.3.0
 
 **Supported Tax Years**: 2018-2026 (enacted law), 2027-2032 (forecast data, regenerable via `scripts/generate_forecast.py`)
 
@@ -57,7 +57,9 @@ netto/
   - `is_married`: Joint assessment (Ehegattensplitting): splitting tariff and doubled soli exemption threshold
   - `extra_health_insurance`: Total health Zusatzbeitrag; `None` (default) uses the year's official average from `netto/data/social_security/`
   - `church_tax`: Church tax rate (default: 0.09, set to 0.0 for none)
-- Includes validation in `__post_init__` (raises `UnsupportedTaxYear` / `InvalidConfiguration` / `TypeError`)
+  - `single_parent`: Opt-in Entlastungsbetrag für Alleinerziehende (§ 24b EStG); requires unmarried with `num_children > 0`
+- Frozen (immutable) dataclass: derive variants with `dataclasses.replace`, never assign to fields
+- Includes validation in `__post_init__` (raises `UnsupportedTaxYear` / `InvalidConfiguration` / `InvalidInputType`, the latter a `TypeError`)
 
 #### 2. Tax Data (`data_loader.py`)
 **✅ REFACTORED TO STRUCTURED DATA**
@@ -153,7 +155,7 @@ Contains data loader with Pydantic validation for:
 ### Python Version Support
 - **Minimum**: Python 3.10
 - **Tested**: 3.10, 3.11, 3.12, 3.13, 3.14
-- Uses modern Python features (dataclasses with slots, union types with `|`)
+- Uses modern Python features (frozen dataclasses with slots, union types with `|`)
 
 ## Release 0.2.0 - Preparation Tasks
 
@@ -164,7 +166,7 @@ Contains data loader with Pydantic validation for:
 
 **Current State**:
 - ✅ 2018-2026: Complete with all constants
-- 🔶 2027: official social security ceilings (106,200 / 76,500) and average Zusatzbeitrag (2.9%); tax side still forecast (Einkommensteuerreformgesetz 2027 is a draft with a 47% step that needs a fifth bracket in the schema)
+- 🔶 2027: social security ceilings (106,200 / 76,500) and average Zusatzbeitrag (2.9%) per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step (TODO list in `netto/data/README.md`); tax side still forecast (Einkommensteuerreformgesetz 2027 is a draft with a 47% step that needs a fifth bracket in the schema)
 - 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py` (social security extrapolated from its own `SOCIAL_SECURITY_BASE_YEAR`)
 
 **Required Data Sources**:
@@ -194,7 +196,7 @@ The following tasks have been completed in v0.2.0:
 - ✅ **ReadTheDocs Configuration**: Added `.readthedocs.yml` for proper documentation building
 - ✅ **Refactor const.py to Structured Data**: Migrated from hardcoded Python dictionaries to validated JSON files
 - ✅ **Migrate to Pytest**: Converted test suite from unittest to pytest
-- ✅ **Error handling**: `netto/exceptions.py` (`NettoError`, `UnsupportedTaxYear`, `InvalidSalary`, `InvalidConfiguration`, all also `ValueError`); amounts must be finite and non-negative, rates fractions in 0..1
+- ✅ **Error handling**: `netto/exceptions.py` (`NettoError`; `UnsupportedTaxYear`, `InvalidSalary`, `InvalidConfiguration` are also `ValueError`, `InvalidInputType` is also `TypeError`); amounts must be finite and non-negative real numbers (NumPy scalars included), rates fractions in 0..1
 - ✅ **Switch to Ruff**: Replaced Black, isort, and Flake8 with Ruff for faster linting and formatting
 
 ### Future Enhancements (Post 0.2.0)
@@ -467,5 +469,5 @@ net = calc_netto(50000, deductibles=2000, verbose=True, config=config)
 
 ---
 
-**Last Updated**: 2026-11-30 (for release 0.2.0)
-**Document Version**: 1.4
+**Last Updated**: 2026-11-30 (for release 0.3.0)
+**Document Version**: 1.5

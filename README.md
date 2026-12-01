@@ -17,11 +17,13 @@
 - **Married couples support** (Ehegattensplitting, including dual-income households)
 - **Children support**: Kindergeld and Kinderfreibetrag with automatic
   Günstigerprüfung, plus the nursing care insurance effect
+- **Single parents**: opt-in Entlastungsbetrag für Alleinerziehende (§ 24b EStG)
 - **Optional church tax** (8-9%, configurable)
 - **Public health and pension insurance** calculations
 - **West-German pension deduction** (East German support planned)
-- **Validated configuration** (`TaxConfig` dataclass) and Pydantic-validated tax data
-- **Specific exceptions** (`InvalidSalary`, `InvalidConfiguration`, `UnsupportedTaxYear`), all subclasses of `NettoError` and `ValueError`
+- **Validated, immutable configuration** (frozen `TaxConfig` dataclass) and Pydantic-validated tax data
+- **Specific exceptions**, all subclasses of `NettoError`: `InvalidSalary`, `InvalidConfiguration` and `UnsupportedTaxYear` (also `ValueError`) and `InvalidInputType` (also `TypeError`)
+- **NumPy friendly**: amounts and rates may be any real number type (`int`, `float`, NumPy scalars)
 - **Comprehensive documentation** on [ReadTheDocs](https://netto.readthedocs.io/)
 
 ## Installation
@@ -44,7 +46,7 @@ from netto import calc_netto
 # Calculate net income from 50,000€ gross salary (uses defaults)
 net_income = calc_netto(50000)
 print(f"Net income: {net_income}€")
-# Output: Net income: 31674.4€
+# Output: Net income: 31667.18€
 ```
 
 ### Custom Configuration
@@ -59,7 +61,7 @@ config = TaxConfig(
     num_children=2,  # includes Kindergeld and the Günstigerprüfung
     church_tax=0.0,  # Set to 0.09 for 9% church tax
     extra_health_insurance=0.017,  # Your Krankenkasse's Zusatzbeitrag
-    # (omit to use the official year average)
+    # (omit to use the year's average)
 )
 
 # Calculate net income
@@ -136,7 +138,9 @@ print(f"Marginal tax rate: {marginal_rate:.1%}")
 
 ## Configuration
 
-The `TaxConfig` dataclass provides type-safe configuration:
+The `TaxConfig` dataclass provides type-safe configuration. It is immutable
+(frozen): derive a variant with `dataclasses.replace(config, year=2026)`,
+which validates the new values.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -146,13 +150,14 @@ The `TaxConfig` dataclass provides type-safe configuration:
 | `num_children` | int | 0 | Children entitled to Kindergeld. When set, `calc_netto` includes Kindergeld and applies the Günstigerprüfung (Kindergeld vs. Kinderfreibetrag) |
 | `church_tax` | float | 0.09 | Church tax rate as a fraction (0.09 or 0.08 depending on the state; 0.0 for none) |
 | `extra_health_insurance` | float \| None | None | Total health insurance Zusatzbeitrag. `None` uses the official year-specific average (e.g. 2.9% in 2026); set explicitly to match your Krankenkasse |
+| `single_parent` | bool | False | Claim the Entlastungsbetrag für Alleinerziehende (§ 24b EStG: 4,260 € plus 240 € per further child since 2023). Opt-in; requires `is_married=False` and `num_children > 0` |
 
 ## Supported Tax Years
 
 | Year      | Status | Notes |
 |-----------|--------|-------|
 | 2018-2026 | Fully supported | Enacted tax law |
-| 2027      | Partly official | Official social security ceilings and average Zusatzbeitrag; tax side is a forecast |
+| 2027      | Draft / forecast | Social security ceilings and average Zusatzbeitrag per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step; tax side is a forecast |
 | 2028-2032 | Forecast | Estimates for planning; see `netto/data/README.md` for assumptions |
 
 ## Scope and Limitations
@@ -166,6 +171,24 @@ of an employee, not the monthly wage tax withholding (Lohnsteuer). Consequently:
 - **Non-cash benefits** (geldwerter Vorteil, e.g. a company car) are taxable
   wages subject to social security: add them to `salary` and subtract them
   from the result again, as they are not paid out.
+- **Single parents**: the Entlastungsbetrag für Alleinerziehende (§ 24b EStG)
+  is only deducted with `TaxConfig(single_parent=True)`. It is opt-in because
+  not every unmarried parent qualifies (the child must live in the household
+  and no other adult may share it). The transfer of the other parent's half
+  of the Kinderfreibetrag is not modeled.
+- **Accuracy**: `calc_income_tax` implements the tariff of § 32a EStG to the
+  letter (taxable income and tax rounded down to full euros). `calc_netto`
+  integrates the marginal tax rate without that rounding, so for a given
+  taxable income its tax matches the official calculator to about 1 EUR
+  (about 2 EUR under splitting).
+- **Health insurance deduction**: the deductible health contribution is the
+  contribution less 4 % for the Krankengeld entitlement, as in the assessment
+  (§ 10 Abs. 1 Nr. 3 S. 4 EStG). The wage tax withholding (Vorsorgepauschale,
+  § 39b EStG) uses the reduced contribution rate instead, so wage tax
+  calculators can differ by a few euros of tax per year.
+- **Saxony**: the different employer/employee split of the nursing care
+  contribution in Saxony (the employee pays 0.5 percentage points more) is
+  not modeled; the nationwide equal split is used.
 - Not modeled: private health insurance, the East German pension contribution
   ceiling (pre-2025), Midijob/Minijob rules, self-employment, capital gains,
   and the deduction of church tax as a special expense.

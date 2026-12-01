@@ -5,43 +5,94 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-11-30
 
 ### Added
 - **Exception hierarchy** (`netto.exceptions`, exported from the package
   root): `NettoError` with `UnsupportedTaxYear`, `InvalidSalary` and
   `InvalidConfiguration`. All three also derive from `ValueError`, so
   existing `except ValueError` code keeps working.
+- `InvalidInputType` (a `NettoError` and a `TypeError`) is raised for
+  arguments of the wrong type, so `except NettoError` now catches every
+  input error of the library; `except TypeError` keeps working.
+- **Entlastungsbetrag für Alleinerziehende (§ 24b EStG)**: opt-in
+  `TaxConfig(single_parent=True)` deducts 4,260 EUR plus 240 EUR per further
+  child from the income (4,008 EUR for 2020-2022, 1,908 EUR for 2018-2019).
+  It defaults to `False`, because not every unmarried parent qualifies, and
+  requires `is_married=False` and `num_children > 0`. Amounts live in
+  `netto/data/children/{year}.json`; new helper `calc_single_parent_relief`.
+- Reference tests with values derived by hand from the statutory tariff
+  formulas (§ 32a EStG, 2024-2026, every zone, basic and splitting tariff)
+  and the soli exemption threshold and Milderungszone.
 - README section on scope and limitations (yearly assessment vs. tax
-  classes, non-cash benefits).
-- CI builds the wheel and smoke-tests it outside the source tree.
+  classes, non-cash benefits, single parents, accuracy of about 1 EUR, the
+  Saxony nursing care split).
+- CI builds the wheel and smoke-tests it outside the source tree; it also
+  runs on pull requests, and the publish workflows run lint and tests
+  before building.
 
 ### Changed
+- **`TaxConfig` is immutable** (frozen dataclass). Assigning to a field
+  (`config.num_children = 2`) now raises `dataclasses.FrozenInstanceError`;
+  it used to leave the derived `has_children` stale and skipped validation
+  (`config.year = 2050` ended in a bare `KeyError`). Use
+  `dataclasses.replace(config, num_children=2)` instead. Configurations are
+  hashable now.
+- **Deductible health insurance contribution**: the Krankengeld share is
+  now 4 % of the contribution as in the assessment (§ 10 Abs. 1 Nr. 3 S. 4
+  EStG) instead of a flat 0.3 percentage points of the salary (the reduced
+  contribution rate of the wage tax Vorsorgepauschale). The deduction gets
+  slightly smaller, so `calc_netto` results drop by up to about 20 EUR per
+  year and earner for 2018-2026 with the default 9 % church tax (e.g.
+  50,000 EUR in 2025: 31,674.40 -> 31,667.18).
+- **`calc_income_tax` follows § 32a EStG to the letter**: the taxable
+  income and the resulting tax are rounded down to full euros (the income
+  used to be rounded commercially and the tax not at all), and 277,826 EUR
+  is the first euro of the 45 % zone. `calc_netto` is unaffected: it keeps
+  using the unrounded `calc_income_tax_by_integration`.
 - `calc_netto` / `calc_inverse_netto` reject non-finite amounts (NaN,
-  infinity) with `InvalidSalary` and non-numeric ones with `TypeError`
-  instead of failing deep inside the calculation with an unrelated error.
+  infinity) with `InvalidSalary` and non-numeric ones with `InvalidInputType`
+  (a `TypeError`) instead of failing deep inside the calculation with an
+  unrelated error.
 - `calc_inverse_netto` rejects a negative `desired_netto` with a fitting
   message (it used to claim the target was "already reached by the partner
   salary").
 - `TaxConfig` requires `church_tax` and `extra_health_insurance` to be
   numeric fractions between 0 and 1, catching `church_tax=9` (meant as 9 %),
   and no longer accepts `year=True`.
+- The social security data files must give `extra` for health (average
+  Zusatzbeitrag) and nursing (childless surcharge); invalid data files are
+  reported with their path. The data models no longer cap the year at 2035
+  (supported years are the years with data files).
+- The bundled data is located with `importlib.resources`
+  (`data_loader.DATA_DIR` is a `Traversable`), so the package also works
+  from a zip archive.
 - The data loader checks that the `year` inside a data file matches its file
   name, that tax bracket steps increase, and that each bracket has the
   expected number of coefficients.
 - `load_social_security` raises `FileNotFoundError` for every missing year
   like the other loaders (was `NotImplementedError` from 2033 on).
 - 2026 is documented as enacted law rather than preliminary.
-- **2027 social security**: official contribution ceilings (106,200 EUR
-  pension/unemployment, 76,500 EUR health/nursing; cabinet decision of
-  2026-10-07) and official average Zusatzbeitrag (2.9 %) replace the
-  forecast (104,400 / 71,850 / 3.0 %). The 2028-2032 forecasts are
+- **2027 social security**: contribution ceilings (106,200 EUR
+  pension/unemployment, 76,500 EUR health/nursing) and average Zusatzbeitrag
+  (2.9 %) per the cabinet draft of 2026-10-07 (Bundesrat consent pending) —
+  verify against the final Sozialversicherungsrechengrößen-Verordnung 2027
+  and the law enacting the extraordinary health-ceiling step — replace
+  the forecast (104,400 / 71,850 / 3.0 %). The values are unverified; see
+  the TODO in `netto/data/README.md`. The 2028-2032 forecasts are
   re-extrapolated from them (`SOCIAL_SECURITY_BASE_YEAR` in
   `scripts/generate_forecast.py`), so ceilings are higher and the
   Zusatzbeitrag path 0.1 pp lower than before. The 2027 tax side stays a
   forecast.
 
 ### Fixed
+- NumPy scalars (`np.int64(50000)`, `np.float32(5e4)`) and other real
+  number types are accepted as amounts and rates again; the stricter input
+  validation had rejected everything but `int` and `float`. Amounts are
+  converted to `float`, so the arithmetic stays in double precision.
+- Data README: "Adding New Years" no longer asks for a year range update in
+  `config.py` (years are discovered from the data files) and states the
+  pension factor correctly (1.0 since 2023).
 - Social security helpers (`calc_insurance_*`) returned negative
   contributions for a negative salary; they now return 0.
 - 2021 top-rate step is 274,613 EUR (first euro taxed at 45 %), consistent
@@ -304,6 +355,6 @@ from netto.data_loader import tax_curve, social_security_curve
 - West-German pension deduction
 - Tax years 2018-2024 support
 
-[Unreleased]: https://github.com/0-k/netto/compare/v0.2.0...HEAD
+[0.3.0]: https://github.com/0-k/netto/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/0-k/netto/releases/tag/v0.2.0
 [0.1.0]: https://github.com/0-k/netto/releases/tag/v0.1.0

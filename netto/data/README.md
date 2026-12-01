@@ -11,7 +11,7 @@ netto/data/
 ├── soli/                # Solidarity tax parameters by year
 ├── pension_factors/     # Pension deduction factors by year
 ├── deductions/          # Lump-sum deductions (Pauschbeträge) by year
-├── children/            # Kindergeld and Kinderfreibetrag by year
+├── children/            # Kindergeld, Kinderfreibetrag, single parent relief by year
 └── README.md            # This file
 ```
 
@@ -103,6 +103,8 @@ Each file contains social security contribution limits and rates:
     is `None`; an explicit config value overrides it.
   - `extra` (nursing): Extra rate for childless individuals
     (Kinderlosenzuschlag)
+  - `extra` is required for `health` and `nursing`; a file without it is
+    rejected at import with an error naming the file and the field
   - Mid-year changes are entered as the yearly average: 2023 nursing is
     the mean of 1.525 % / 0.35 % (January-June) and 1.7 % / 0.6 % (from July)
 
@@ -176,7 +178,9 @@ Each file contains the yearly child benefit amounts for a specific year:
 {
   "year": 2026,
   "kindergeld_per_child": 3108,
-  "kinderfreibetrag_per_child": 9756
+  "kinderfreibetrag_per_child": 9756,
+  "entlastungsbetrag_alleinerziehende": 4260,
+  "entlastungsbetrag_alleinerziehende_per_additional_child": 240
 }
 ```
 
@@ -191,6 +195,15 @@ Each file contains the yearly child benefit amounts for a specific year:
   und Ausbildungsbedarf: 2,640 € until 2020, 2,928 € since 2021). Single
   parents receive half. The 2022 and 2024 values include the retroactive
   raises.
+- `entlastungsbetrag_alleinerziehende`: Yearly relief for single parents
+  with one child in EUR (§ 24b Abs. 2 S. 1 EStG), deducted from the income
+  when `TaxConfig.single_parent` is set
+  - 2018-2019: 1,908 €
+  - 2020-2022: 4,008 € (raised for 2020/2021 by the Zweites
+    Corona-Steuerhilfegesetz, made permanent by the Jahressteuergesetz 2020)
+  - 2023 onwards: 4,260 € (Jahressteuergesetz 2022)
+- `entlastungsbetrag_alleinerziehende_per_additional_child`: Increase for
+  the second and every further child (§ 24b Abs. 2 S. 2 EStG; 240 €)
 
 ## Data Sources
 
@@ -226,16 +239,20 @@ To add tax data for a new year:
    - Add year entry with updated thresholds
 
 4. **Create pension factor file:** `pension_factors/YEAR.json`
-   - Add year entry with factor (continues at 1.0 after 2025)
+   - Add year entry with factor (1.0 since 2023)
 
 5. **Create deductions file:** `deductions/YEAR.json`
    - Add year entry with the current Pauschbeträge
 
 6. **Create child benefits file:** `children/YEAR.json`
-   - Add year entry with Kindergeld and Kinderfreibetrag (incl. BEA)
+   - Add year entry with Kindergeld, Kinderfreibetrag (incl. BEA) and the
+     Entlastungsbetrag für Alleinerziehende
 
-7. **Update validation in** `netto/config.py`:
-   - Update year range validation
+7. **No code change is needed for the year range:** the supported years are
+   discovered from the data files (`data_loader.SUPPORTED_YEARS`). The year
+   must have a file in all six directories, otherwise the import fails.
+   When replacing a forecast year, also raise `BASE_YEAR` (or
+   `SOCIAL_SECURITY_BASE_YEAR`) in `scripts/generate_forecast.py`.
 
 8. **Run tests:**
    - Verify calculations against official BMF calculator
@@ -252,13 +269,34 @@ To add tax data for a new year:
 
 The data files for 2027-2032 are **estimates for planning purposes**, generated
 by `scripts/generate_forecast.py` from the enacted 2026 values. Exception:
-`social_security/2027.json` holds the official 2027 contribution ceilings
-(106,200 € pension/unemployment, 76,500 € health/nursing; Rechengrößen as
-adopted by the federal cabinet on 2026-10-07, Bundesrat consent pending) and
-the official average Zusatzbeitrag (2.9%). Its contribution rates are
+`social_security/2027.json` holds the 2027 contribution ceilings
+(106,200 € pension/unemployment, 76,500 € health/nursing) and the average
+Zusatzbeitrag (2.9%) per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step. Its contribution rates are
 unchanged from 2026; pending nursing care reforms are not included. The
 2027 income tax tariff, soli, child benefits and Pauschbeträge remain
 forecasts until the Einkommensteuerreformgesetz 2027 is enacted.
+
+> **TODO — verify `social_security/2027.json` before treating it as final.**
+> None of the following has been checked against a promulgated source:
+>
+> 1. **Health/nursing ceiling 76,500 €** (2026: 69,750 €, i.e. +9.7 % while
+>    the pension ceiling rises by +4.7 %). The regular wage indexation
+>    cannot produce this step; it needs a separate law. Find that law, cite
+>    it here (name, date, Bundesgesetzblatt reference) and confirm the
+>    amount, or replace the value with the regularly indexed ceiling.
+> 2. **Pension/unemployment ceiling 106,200 €** (2026: 101,400 €): confirm
+>    against the Sozialversicherungsrechengrößen-Verordnung 2027 as
+>    promulgated in the Bundesgesetzblatt after the Bundesrat's consent.
+> 3. **Average Zusatzbeitrag 2.9 %**: confirm against the announcement of
+>    the Federal Ministry of Health in the Bundesanzeiger (§ 242a SGB V) and
+>    cite it here.
+> 4. **Contribution rates** (pension 18.6 %, unemployment 2.6 %, health
+>    14.6 %, nursing 3.6 % with a 0.6 % childless surcharge): assumed
+>    unchanged from 2026; confirm that no 2027 change was enacted.
+> 5. Once verified, re-run `scripts/generate_forecast.py` if any value
+>    changed (2028-2032 are extrapolated from this file) and update the
+>    wording in this file, `README.md`, `CHANGELOG.md` and `CLAUDE.md`.
+
 Assumptions:
 
 - **Tax brackets and soli threshold**: indexed by 2% per year (matching recent
@@ -266,8 +304,8 @@ Assumptions:
   277,826 € as it has been since 2022. Polynomial coefficients are derived
   exactly from the bracket boundaries.
 - **Contribution ceilings** (Beitragsbemessungsgrenzen): from 2028, +3% per
-  year on the official 2027 values (long-run wage growth), rounded to the
-  official grid.
+  year on the 2027 values of the cabinet draft (long-run wage growth),
+  rounded to the official grid.
 - **Pension rate**: follows the official Rentenversicherungsbericht projection
   (stable 18.6% until 2027, rising to ~20% by the early 2030s).
 - **Nursing rate**: moderate increases reflecting projected financing gaps
@@ -277,6 +315,8 @@ Assumptions:
 - **Health base (14.6%) and unemployment (2.6%) rates, Pauschbeträge**: flat.
 - **Kindergeld and Kinderfreibetrag**: indexed by 2% per year, rounded so
   monthly amounts stay whole euros.
+- **Entlastungsbetrag für Alleinerziehende**: flat at 4,260 € + 240 € (it is
+  not indexed; unchanged since 2023).
 
 To change assumptions, edit the constants at the top of
 `scripts/generate_forecast.py` and re-run it. Replace forecast files with
@@ -288,5 +328,5 @@ official values as they are enacted.
 |------|-----------|-----------------|------|----------------|------------|--------|
 | 2018-2025 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Fully supported |
 | 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Enacted law |
-| 2027 | 🔮 Forecast | ✅ Official ceilings and Zusatzbeitrag | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Tax side estimated |
+| 2027 | 🔮 Forecast | 🔶 Cabinet draft of 2026-10-07, unverified (see TODO above) | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Tax side estimated |
 | 2028-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Estimates (see above) |
