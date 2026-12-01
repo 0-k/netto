@@ -1,6 +1,15 @@
 name: build
 
-on: [push]
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same branch or pull request supersedes the running build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -33,13 +42,31 @@ jobs:
           ruff format --check .
       - name: Test with pytest
         run: |
-          python -m pytest --cov=netto test/
+          python -m pytest --cov=netto --cov-report=xml --cov-report=term test/
       - name: Smoke-test the built wheel outside the source tree
         run: |
           python -m build --wheel
           python -m venv "$RUNNER_TEMP/wheel-venv"
           "$RUNNER_TEMP/wheel-venv/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"
-          wheel-venv/bin/python -W error -c "import netto; print(netto.__version__, netto.calc_netto(50000))"
+          # No "-W error": a DeprecationWarning raised inside a dependency
+          # (scipy, pydantic) on a new Python must not fail the build.
+          wheel-venv/bin/python - <<'EOF'
+          import netto
+          from netto import data_loader
+
+          assert netto.__version__ != "unknown", "package metadata missing"
+          assert "site-packages" in netto.__file__, netto.__file__
+          assert len(data_loader.SUPPORTED_YEARS) >= 15, data_loader.SUPPORTED_YEARS
+          net = netto.calc_netto(50000, config=netto.TaxConfig(year=2025))
+          assert 25000 < net < 40000, net
+          print(netto.__version__, data_loader.SUPPORTED_YEARS, net)
+          EOF
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        # one upload is enough: the coverage is the same on every Python
+        if: matrix.python-version == '3.13'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
