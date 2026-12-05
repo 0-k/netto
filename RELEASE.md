@@ -22,15 +22,16 @@ The project uses PyPI's trusted publishing (OpenID Connect) which is more secure
 
 #### For PyPI (production):
 
-1. Go to https://pypi.org and log in
-2. Go to Account Settings → Publishing → Add a new pending publisher
-3. Fill in the form:
-   - **PyPI Project Name**: `netto`
+`netto` already exists on PyPI, so the publisher is added to the project
+itself (a "pending publisher" is only for projects that don't exist yet):
+
+1. Go to https://pypi.org/manage/project/netto/settings/publishing/ and log in
+2. Under "Add a new publisher", choose **GitHub** and fill in:
    - **Owner**: `0-k`
    - **Repository name**: `netto`
    - **Workflow name**: `publish.yml`
    - **Environment name**: `pypi`
-4. Click "Add"
+3. Click "Add"
 
 ### 2. Create GitHub Environments
 
@@ -115,22 +116,35 @@ git push origin master
    pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple netto
    ```
 
-### Step 6: Create a GitHub Release
+### Step 6: Push a Version Tag
 
-1. Go to your repository on GitHub
-2. Click "Releases" → "Create a new release"
-3. Click "Choose a tag" and create a new tag: `vX.Y.Z` (e.g., `v0.1.1`)
-4. Set the release title: `vX.Y.Z`
-5. Copy the relevant section from CHANGELOG.md into the release description
-6. Click "Publish release"
+```bash
+git checkout master && git pull
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
 
-### Step 7: Automatic PyPI Publishing
+The tag must match `version` in `pyproject.toml` (without the `v`), and
+`CHANGELOG.md` must have a `## [X.Y.Z]` section; otherwise the workflow stops
+before anything is published.
 
-Once you publish the release, the GitHub Action will automatically:
-1. Build the package
-2. Publish to PyPI
+### Step 7: Automatic Publishing
 
-You can monitor the progress in the "Actions" tab.
+The tag push starts the "Publish to PyPI" workflow (`publish.yml`), which:
+1. Checks the tag against the package version and the CHANGELOG
+2. Runs ruff and the test suite
+3. Builds the sdist and wheel and runs `twine check --strict`
+4. Publishes to PyPI via trusted publishing (the `pypi` environment)
+5. Creates the GitHub release `vX.Y.Z` with the CHANGELOG section as notes
+   and the built files attached
+
+Don't create the GitHub release by hand: the workflow does it after PyPI has
+accepted the upload. You can monitor the progress in the "Actions" tab.
+
+If a step fails after the tag was pushed (e.g. the trusted publisher was not
+configured yet), fix the cause and either re-run the failed jobs, or open
+Actions → "Publish to PyPI" → "Run workflow" and pick the **tag** (not a
+branch) under "Use workflow from".
 
 ### Step 8: Verify the Release
 
@@ -166,6 +180,13 @@ You can monitor the progress in the "Actions" tab.
 1. Check the GitHub Actions logs
 2. Try building locally with `python -m build`
 3. Ensure all files are committed and pushed
+
+### Tag Does Not Match the Version
+
+**Error**: `Tag vX.Y.Z does not match version ... in pyproject.toml`
+
+**Solution**: Delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`),
+fix the version on master, and tag again. Nothing was published.
 
 ### Package Already Exists
 
@@ -203,12 +224,10 @@ version = "0.2.0rc1" # Release candidate
 # Complete release checklist
 1. Update version in pyproject.toml
 2. Update CHANGELOG.md
-3. python -m build
-4. twine check dist/*
-5. git commit -am "chore: bump version to X.Y.Z"
-6. git push
-7. Test on TestPyPI (via GitHub Actions)
-8. Create GitHub release with tag vX.Y.Z
-9. Automatic PyPI publish
-10. Verify on PyPI
+3. python -m build && twine check dist/*
+4. git commit -am "chore: bump version to X.Y.Z" && git push
+5. Optional: test on TestPyPI (via GitHub Actions)
+6. git tag vX.Y.Z && git push origin vX.Y.Z
+7. Automatic: tests, PyPI publish, GitHub release
+8. Verify on PyPI
 ```
