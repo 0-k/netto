@@ -324,9 +324,9 @@ See `RELEASE.md` for detailed instructions.
 3. Run tests locally
 4. Build and verify: `python -m build && twine check dist/*`
 5. Commit and push
-6. Test on TestPyPI (via GitHub Actions)
-7. Create GitHub release with tag `vX.Y.Z`
-8. Automatic PyPI publish via trusted publishing
+6. Optional: test on TestPyPI (via GitHub Actions)
+7. Push tag `vX.Y.Z` (must match `pyproject.toml`)
+8. Automatic: tests, PyPI publish via trusted publishing, GitHub release with CHANGELOG notes
 
 ## Data Sources & References
 
@@ -395,7 +395,7 @@ See `RELEASE.md` for detailed instructions.
   - Upload coverage to Codecov
 - **PyPI Publishing**:
   - TestPyPI: Manual trigger via GitHub Actions
-  - PyPI: Automatic on GitHub release
+  - PyPI: Automatic on pushing a `vX.Y.Z` tag (`publish.yml`), which also creates the GitHub release
   - Uses trusted publishing (OIDC, no API tokens)
 
 ## Troubleshooting
