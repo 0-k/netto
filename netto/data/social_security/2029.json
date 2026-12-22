@@ -16,6 +16,6 @@
   "nursing": {
     "limit": 81150,
     "rate": 0.019,
-    "extra": 0.006
+    "extra": 0.009
   }
 }

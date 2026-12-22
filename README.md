@@ -157,7 +157,7 @@ which validates the new values.
 | Year      | Status | Notes |
 |-----------|--------|-------|
 | 2018-2026 | Fully supported | Enacted tax law |
-| 2027      | Draft / forecast | Social security ceilings and average Zusatzbeitrag per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step; tax side is a forecast |
+| 2027      | Partly enacted | Social security as fixed for 2027 (ceilings 106,200 / 76,500 EUR, average Zusatzbeitrag 2.9 %, Kinderlosenzuschlag 0.9 %); the tax side is a forecast until the Einkommensteuerreformgesetz 2027 is enacted |
 | 2028-2032 | Forecast | Estimates for planning; see `netto/data/README.md` for assumptions |
 
 ## Scope and Limitations

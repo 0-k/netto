@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **2027 nursing care insurance**: the surcharge for childless employees
+  (Kinderlosenzuschlag) is 0.9 % instead of 0.6 % from 2027
+  (Pflegeneuordnungsgesetz, passed by the Bundestag on 2026-12-11 and the
+  Bundesrat on 2026-12-18). The 2028-2032 forecasts carry it forward. Net
+  income of childless employees in 2027-2032 is lower by 0.3 % of the gross
+  salary up to the contribution ceiling.
+- The 2027 contribution ceilings (106,200 / 76,500 EUR) and the average
+  Zusatzbeitrag (2.9 %) are confirmed: the Bundesrat consented to the
+  Sozialversicherungsrechengrößen-Verordnung 2027 on 2026-11-20. Sources in
+  `netto/data/README.md`.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

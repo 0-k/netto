@@ -166,7 +166,7 @@ Contains data loader with Pydantic validation for:
 
 **Current State**:
 - ✅ 2018-2026: Complete with all constants
-- 🔶 2027: social security ceilings (106,200 / 76,500) and average Zusatzbeitrag (2.9%) per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step (TODO list in `netto/data/README.md`); tax side still forecast (Einkommensteuerreformgesetz 2027 is a draft with a 47% step that needs a fifth bracket in the schema)
+- 🔶 2027: social security as fixed for 2027 (checked 2026-12-22, sources in `netto/data/README.md`): ceilings 106,200 / 76,500 (Sozialversicherungsrechengrößen-Verordnung 2027, Bundesrat 2026-11-20), average Zusatzbeitrag 2.9%, rates unchanged, Kinderlosenzuschlag 0.9% (Pflegeneuordnungsgesetz, Bundesrat 2026-12-18, promulgation pending); tax side still forecast (Einkommensteuerreformgesetz 2027 was still in parliament on 2026-12-22; its draft has a 47% step that needs a fifth bracket in the schema)
 - 🔮 2027-2032: Forecast data from `scripts/generate_forecast.py` (social security extrapolated from its own `SOCIAL_SECURITY_BASE_YEAR`)
 
 **Required Data Sources**:

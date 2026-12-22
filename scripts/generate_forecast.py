@@ -12,10 +12,8 @@ Social security has its own SOCIAL_SECURITY_BASE_YEAR, because the
 Sozialversicherungsrechengrößen and the average Zusatzbeitrag of a year are
 fixed by regulation in the autumn before, usually ahead of the tax law. Its
 file for that year is kept and later years are extrapolated from it. The
-2027 file holds the values per the cabinet draft of 2026-10-07 (Bundesrat
-consent pending) - verify against the final
-Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the
-extraordinary health-ceiling step (see the TODO in netto/data/README.md).
+2027 file holds the values fixed for 2027 (ceilings, average Zusatzbeitrag,
+Kinderlosenzuschlag 0.9 %; sources in netto/data/README.md).
 
 Assumptions (edit below and re-run to regenerate):
 
@@ -73,9 +71,7 @@ BASE_YEAR = 2026  # latest year with enacted (or preliminary official) data
 LAST_FORECAST_YEAR = 2032
 FORECAST_YEARS = range(BASE_YEAR + 1, LAST_FORECAST_YEAR + 1)
 # Latest year whose social security file is kept as the extrapolation base
-# (2027: per the cabinet draft of 2026-10-07, Bundesrat consent pending -
-# verify against the final Sozialversicherungsrechengrößen-Verordnung 2027
-# and the law enacting the extraordinary health-ceiling step)
+# (2027: the values fixed for that year, see netto/data/README.md)
 SOCIAL_SECURITY_BASE_YEAR = 2027
 
 TARIFF_INDEXATION = 0.02  # yearly growth of tax bracket boundaries and soli threshold
