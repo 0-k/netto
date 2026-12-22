@@ -165,6 +165,24 @@ def test_get_rate_nursing_with_children(salary, expected):
 
 
 @pytest.mark.parametrize(
+    "year,surcharge",
+    [
+        (2026, 0.006),
+        (2027, 0.009),  # Pflegeneuordnungsgesetz: 0.6 -> 0.9 from 2027-01-01
+        (2032, 0.009),  # forecast carries the 2027 value forward
+    ],
+)
+def test_nursing_childless_surcharge_by_year(year, surcharge):
+    """The Kinderlosenzuschlag is paid by the employee alone, on top of the
+    half general rate"""
+    childless = social_security.get_rate_nursing(10000, TaxConfig(year=year))
+    parent = social_security.get_rate_nursing(
+        10000, TaxConfig(year=year, has_children=True)
+    )
+    assert childless - parent == pytest.approx(surcharge)
+
+
+@pytest.mark.parametrize(
     "year,average_zusatzbeitrag",
     [
         (2018, 0.010),

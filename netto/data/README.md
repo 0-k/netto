@@ -269,33 +269,31 @@ To add tax data for a new year:
 
 The data files for 2027-2032 are **estimates for planning purposes**, generated
 by `scripts/generate_forecast.py` from the enacted 2026 values. Exception:
-`social_security/2027.json` holds the 2027 contribution ceilings
-(106,200 € pension/unemployment, 76,500 € health/nursing) and the average
-Zusatzbeitrag (2.9%) per the cabinet draft of 2026-10-07 (Bundesrat consent pending) — verify against the final Sozialversicherungsrechengrößen-Verordnung 2027 and the law enacting the extraordinary health-ceiling step. Its contribution rates are
-unchanged from 2026; pending nursing care reforms are not included. The
-2027 income tax tariff, soli, child benefits and Pauschbeträge remain
-forecasts until the Einkommensteuerreformgesetz 2027 is enacted.
+`social_security/2027.json` holds the values fixed for 2027 (checked
+2026-12-22 against the publications of BMG, DRV, IHK and the health insurers,
+not against the Bundesgesetzblatt itself):
 
-> **TODO — verify `social_security/2027.json` before treating it as final.**
-> None of the following has been checked against a promulgated source:
->
-> 1. **Health/nursing ceiling 76,500 €** (2026: 69,750 €, i.e. +9.7 % while
->    the pension ceiling rises by +4.7 %). The regular wage indexation
->    cannot produce this step; it needs a separate law. Find that law, cite
->    it here (name, date, Bundesgesetzblatt reference) and confirm the
->    amount, or replace the value with the regularly indexed ceiling.
-> 2. **Pension/unemployment ceiling 106,200 €** (2026: 101,400 €): confirm
->    against the Sozialversicherungsrechengrößen-Verordnung 2027 as
->    promulgated in the Bundesgesetzblatt after the Bundesrat's consent.
-> 3. **Average Zusatzbeitrag 2.9 %**: confirm against the announcement of
->    the Federal Ministry of Health in the Bundesanzeiger (§ 242a SGB V) and
->    cite it here.
-> 4. **Contribution rates** (pension 18.6 %, unemployment 2.6 %, health
->    14.6 %, nursing 3.6 % with a 0.6 % childless surcharge): assumed
->    unchanged from 2026; confirm that no 2027 change was enacted.
-> 5. Once verified, re-run `scripts/generate_forecast.py` if any value
->    changed (2028-2032 are extrapolated from this file) and update the
->    wording in this file, `README.md`, `CHANGELOG.md` and `CLAUDE.md`.
+- **Contribution ceilings** 106,200 € (pension/unemployment) and 76,500 €
+  (health/nursing): Sozialversicherungsrechengrößen-Verordnung 2027 (cabinet
+  2026-10-07, Bundesrat consent 2026-11-20). The health ceiling rises by
+  +9.7 % because the GKV-Beitragssatzstabilisierungsgesetz (Bundestag
+  2026-07-10) adds an extraordinary step of 300 € per month on top of the
+  regular wage indexation.
+- **Average Zusatzbeitrag** 2.9 %: announced by the Federal Ministry of
+  Health on 2026-10-30 (§ 242a SGB V).
+- **Contribution rates** pension 18.6 %, unemployment 2.6 %, health 14.6 %
+  and nursing 3.6 %: unchanged from 2026.
+- **Kinderlosenzuschlag** 0.9 % (2026: 0.6 %) from 2027-01-01:
+  Pflegeneuordnungsgesetz (Bundestag 2026-12-11, Bundesrat 2026-12-18;
+  promulgation was still pending on 2026-12-22). The child discounts are
+  unchanged. 2028-2032 carry the 0.9 % forward.
+
+The 2027 income tax tariff, soli, child benefits and Pauschbeträge remain
+forecasts: the Einkommensteuerreformgesetz 2027 was still in parliament on
+2026-12-22.
+
+> **TODO**: add the Bundesgesetzblatt references of the three acts above
+> once the Pflegeneuordnungsgesetz is promulgated.
 
 Assumptions:
 
@@ -304,12 +302,13 @@ Assumptions:
   277,826 € as it has been since 2022. Polynomial coefficients are derived
   exactly from the bracket boundaries.
 - **Contribution ceilings** (Beitragsbemessungsgrenzen): from 2028, +3% per
-  year on the 2027 values of the cabinet draft (long-run wage growth),
+  year on the 2027 values (long-run wage growth),
   rounded to the official grid.
 - **Pension rate**: follows the official Rentenversicherungsbericht projection
   (stable 18.6% until 2027, rising to ~20% by the early 2030s).
 - **Nursing rate**: moderate increases reflecting projected financing gaps
-  (3.6% → 4.0% total by 2030).
+  (3.6% → 4.0% total by 2030). The childless surcharge stays at its
+  2027 value (0.9%).
 - **Average health Zusatzbeitrag**: keeps rising by 0.1 percentage points per
   year from 2028 (2.9% in 2026 and 2027 → 3.4% by 2032).
 - **Health base (14.6%) and unemployment (2.6%) rates, Pauschbeträge**: flat.
@@ -328,5 +327,5 @@ official values as they are enacted.
 |------|-----------|-----------------|------|----------------|------------|--------|
 | 2018-2025 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Fully supported |
 | 2026 | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | ✅ Complete | Enacted law |
-| 2027 | 🔮 Forecast | 🔶 Cabinet draft of 2026-10-07, unverified (see TODO above) | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Tax side estimated |
+| 2027 | 🔮 Forecast | ✅ Values fixed for 2027 (see above) | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Tax side estimated |
 | 2028-2032 | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | 🔮 Forecast | Estimates (see above) |
